@@ -9,4 +9,8 @@ class Settings(BaseSettings):
     db_port: int
     db_name: str
 
+    secret_key: str
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+
 settings = Settings()

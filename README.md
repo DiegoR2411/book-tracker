@@ -17,6 +17,7 @@ The application allows users to manage their books and build a personalized read
 - Password hashing
 - User data persistence with PostgreSQL
 - Login with JWT and authenticated-user resolution
+- Authenticated user profile (`GET /users/me`)
 
 ### Planned
 
@@ -50,6 +51,7 @@ The application allows users to manage their books and build a personalized read
 - [x] Password hashing
 - [x] Username and email validation
 - [x] JWT authentication
+- [x] Authenticated user profile
 - [ ] Book search API integration
 - [ ] Personal library
 - [ ] Reading status tracking
@@ -68,7 +70,8 @@ Current progress:
 - User module implemented
 - User validation implemented
 - JWT login and authenticated-user dependency implemented
-- Existing business endpoints are not protected by JWT yet
+- Authenticated user profile endpoint implemented
+- Other business endpoints are not protected by JWT yet
 - Initial API endpoints available
 
 ## Project structure
@@ -98,10 +101,18 @@ docker compose up --build
 
 The API is available at `http://localhost:8000`. FastAPI provides interactive
 API documentation (Swagger UI) at `http://localhost:8000/docs`.
+PostgreSQL is available to host tools at `localhost:5433` (override
+`DB_PUBLISH_PORT` in `.env` if that port is also in use); containers connect to
+it internally on port `5432`.
 
 To run in the background, use `docker compose up --build -d`; view API logs with
 `docker compose logs -f api`. Stop the services with `docker compose down`.
 PostgreSQL data persists in a Docker volume when the services are stopped.
+
+To try the profile endpoint, create a user with `POST /users/`, sign in with
+`POST /auth/login`, then call `GET /users/me` with the returned access token as a
+Bearer token. In `/docs`, click **Authorize** and enter the token to try the
+protected endpoint.
 
 Changing the application connection does not copy data from an existing MySQL
 database. Existing records must be migrated separately before switching over.

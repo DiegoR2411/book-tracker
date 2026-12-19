@@ -23,3 +23,9 @@ class UserRepository:
             select(User).where(User.email == email)
         )
         return result.scalar_one_or_none()
+
+    def get_by_id(self, db: Session, user_id: int) -> User | None:
+        result = db.execute(
+            select(User).where(User.id == user_id)
+        )
+        return result.scalar_one_or_none()

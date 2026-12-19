@@ -165,10 +165,30 @@ Review example:
 }
 ```
 
-Run the backend unit tests from the project root with
-`sudo docker compose exec api python -m unittest discover -s tests -v`. Rebuild
-the API image after changing backend dependencies; application code is mounted
-into the container for development.
+The backend unit tests use SQLite and do not need Docker:
+
+```bash
+cd backend
+DB_USER=test DB_PASSWORD=test DB_HOST=localhost DB_PORT=5432 DB_NAME=test \
+  SECRET_KEY=test ../venv/bin/python -m unittest discover -s tests -v
+```
+
+PostgreSQL integration tests use a separate Compose project and a temporary,
+private database (no host port and no persistent volume). They apply Alembic
+migrations, verify that existing statuses/dates/reviews survive the schema
+upgrade, then test library/review behavior and PostgreSQL constraints:
+
+```bash
+sudo docker compose -p book-tracker-integration --profile integration up \
+  --build --abort-on-container-exit --exit-code-from integration-tests integration-tests
+sudo docker compose -p book-tracker-integration --profile integration down \
+  --volumes --remove-orphans
+```
+
+The separate project name ensures the test command does not stop or reuse the
+development database. Use the same `down` command to clean up if the test run
+is interrupted. Rebuild the API image after changing backend dependencies;
+application code is mounted into the development container.
 
 Changing the application connection does not copy data from an existing MySQL
 database. Existing records must be migrated separately before switching over.

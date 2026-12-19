@@ -37,5 +37,46 @@ services:
       - -c
       - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
+  integration-db:
+    image: postgres:17-alpine
+    profiles:
+      - integration
+    environment:
+      POSTGRES_USER: integration_test
+      POSTGRES_PASSWORD: integration_test
+      POSTGRES_DB: book_tracker_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  integration-tests:
+    profiles:
+      - integration
+    build:
+      context: ./backend
+    environment:
+      DB_USER: integration_test
+      DB_PASSWORD: integration_test
+      DB_HOST: integration-db
+      DB_PORT: 5432
+      DB_NAME: book_tracker_test
+      SECRET_KEY: integration-test-only-secret
+    depends_on:
+      integration-db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        python -m unittest discover -s tests_integration -p 'test_postgres_migrations.py' -v &&
+        python -m unittest discover -s tests_integration -p 'test_postgres_library.py' -v
+
 volumes:
   postgres_data:

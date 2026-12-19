@@ -2,7 +2,7 @@ from fastapi import FastAPI
 
 import app.models
 
-from app.routers import auth, user
+from app.routers import auth, books, library, user
 from app.exceptions.handlers import register_exception_handlers
 
 app = FastAPI()
@@ -10,6 +10,8 @@ app = FastAPI()
 register_exception_handlers(app)
 
 app.include_router(auth.router)
+app.include_router(books.router)
+app.include_router(library.router)
 app.include_router(user.router)
 
 @app.get("/")

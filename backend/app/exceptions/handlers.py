@@ -2,6 +2,12 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.exceptions.auth import InvalidCredentialsError
+from app.exceptions.books import (
+    BookAlreadyInLibraryError,
+    BookCatalogTimeoutError,
+    BookCatalogUnavailableError,
+    LibraryEntryNotFoundError,
+)
 from app.exceptions.user import (
     UsernameAlreadyExistsError,
     EmailAlreadyExistsError,
@@ -38,4 +44,44 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
             content={"detail": "Invalid email or password"},
+        )
+
+    @app.exception_handler(BookCatalogTimeoutError)
+    async def book_catalog_timeout_handler(
+        request: Request,
+        exc: BookCatalogTimeoutError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            content={"detail": "The Open Library search timed out"},
+        )
+
+    @app.exception_handler(BookCatalogUnavailableError)
+    async def book_catalog_unavailable_handler(
+        request: Request,
+        exc: BookCatalogUnavailableError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            content={"detail": "The Open Library catalog is unavailable"},
+        )
+
+    @app.exception_handler(BookAlreadyInLibraryError)
+    async def book_already_in_library_handler(
+        request: Request,
+        exc: BookAlreadyInLibraryError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "This book is already in your library"},
+        )
+
+    @app.exception_handler(LibraryEntryNotFoundError)
+    async def library_entry_not_found_handler(
+        request: Request,
+        exc: LibraryEntryNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Library entry not found"},
         )

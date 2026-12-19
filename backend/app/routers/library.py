@@ -1,0 +1,60 @@
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy.orm import Session
+
+from app.database.session import get_db
+from app.dependencies.auth import get_current_user
+from app.dependencies.library import get_library_service
+from app.models.user import User
+from app.schemas.books import (
+    AddLibraryBookRequest,
+    LibraryEntryResponse,
+    UpdateReadingStatusRequest,
+)
+from app.services.library import LibraryService
+
+router = APIRouter(prefix="/library", tags=["library"])
+
+
+@router.get("/", response_model=list[LibraryEntryResponse])
+def list_library(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> list[LibraryEntryResponse]:
+    return library_service.list_entries(db, current_user)
+
+
+@router.post(
+    "/",
+    response_model=LibraryEntryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_book_to_library(
+    request: AddLibraryBookRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    return library_service.add_book(db, current_user, request)
+
+
+@router.patch("/{entry_id}", response_model=LibraryEntryResponse)
+def update_library_status(
+    entry_id: int,
+    request: UpdateReadingStatusRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    return library_service.update_status(db, current_user, entry_id, request)
+
+
+@router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_book_from_library(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> Response:
+    library_service.remove_entry(db, current_user, entry_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,0 +1,83 @@
+import io
+import json
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+from app.exceptions.books import (
+    BookCatalogTimeoutError,
+    BookCatalogUnavailableError,
+)
+from app.integrations.open_library import search_books
+
+
+class FakeResponse:
+    def __init__(self, payload: bytes):
+        self.payload = io.BytesIO(payload)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self, size: int = -1) -> bytes:
+        return self.payload.read(size)
+
+
+class OpenLibrarySearchTests(unittest.TestCase):
+    @patch("app.integrations.open_library.urlopen")
+    def test_search_maps_open_library_results(self, urlopen):
+        urlopen.return_value = FakeResponse(
+            json.dumps(
+                {
+                    "docs": [
+                        {
+                            "key": "/works/OL123W",
+                            "title": "The Hobbit",
+                            "author_name": ["J. R. R. Tolkien"],
+                            "first_publish_year": 1937,
+                            "cover_i": 42,
+                            "isbn": ["9780000000000"],
+                            "language": ["/languages/eng"],
+                            "number_of_pages_median": 310,
+                        },
+                        {"key": "/authors/OL9A", "title": "Not a work"},
+                    ]
+                }
+            ).encode()
+        )
+
+        results = search_books("the hobbit", limit=5)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].open_library_id, "OL123W")
+        self.assertEqual(results[0].author_names, ["J. R. R. Tolkien"])
+        self.assertEqual(results[0].language, "eng")
+        self.assertEqual(
+            results[0].cover_url,
+            "https://covers.openlibrary.org/b/id/42-M.jpg",
+        )
+        request = urlopen.call_args.args[0]
+        query = parse_qs(urlparse(request.full_url).query)
+        self.assertEqual(query["q"], ["the hobbit"])
+        self.assertEqual(query["limit"], ["5"])
+        self.assertTrue(request.get_header("User-agent").startswith("BookTracker/"))
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_search_rejects_malformed_provider_response(self, urlopen):
+        urlopen.return_value = FakeResponse(b"not-json")
+
+        with self.assertRaises(BookCatalogUnavailableError):
+            search_books("the hobbit")
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_search_surfaces_timeout(self, urlopen):
+        urlopen.side_effect = TimeoutError
+
+        with self.assertRaises(BookCatalogTimeoutError):
+            search_books("the hobbit")
+
+
+if __name__ == "__main__":
+    unittest.main()

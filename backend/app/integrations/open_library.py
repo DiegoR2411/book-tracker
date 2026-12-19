@@ -1,0 +1,135 @@
+import json
+import re
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from app.exceptions.books import (
+    BookCatalogTimeoutError,
+    BookCatalogUnavailableError,
+)
+from app.schemas.books import OpenLibraryBook
+
+SEARCH_URL = "https://openlibrary.org/search.json"
+SEARCH_FIELDS = (
+    "key,title,author_name,first_publish_year,cover_i,isbn,language,"
+    "number_of_pages_median"
+)
+WORK_ID_PATTERN = re.compile(r"^/works/(OL[0-9]+W)$")
+REQUEST_TIMEOUT_SECONDS = 5
+MAX_RESPONSE_BYTES = 1_000_000
+USER_AGENT = "BookTracker/0.1 (https://github.com/DiegoR2411/book-tracker)"
+
+
+def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
+    url = f"{SEARCH_URL}?{urlencode({'q': query, 'fields': SEARCH_FIELDS, 'limit': limit})}"
+    request = Request(url, headers={"User-Agent": USER_AGENT})
+
+    try:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            response_body = response.read(MAX_RESPONSE_BYTES + 1)
+    except HTTPError as exc:
+        raise BookCatalogUnavailableError from exc
+    except URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise BookCatalogTimeoutError from exc
+        raise BookCatalogUnavailableError from exc
+    except TimeoutError as exc:
+        raise BookCatalogTimeoutError from exc
+
+    if len(response_body) > MAX_RESPONSE_BYTES:
+        raise BookCatalogUnavailableError
+
+    try:
+        payload = json.loads(response_body)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise BookCatalogUnavailableError from exc
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("docs"), list):
+        raise BookCatalogUnavailableError
+
+    return [
+        book
+        for document in payload["docs"]
+        if (book := _parse_document(document)) is not None
+    ]
+
+
+def _parse_document(document: object) -> OpenLibraryBook | None:
+    if not isinstance(document, dict):
+        return None
+
+    work_key = document.get("key")
+    title = document.get("title")
+    if not isinstance(work_key, str) or not isinstance(title, str):
+        return None
+
+    match = WORK_ID_PATTERN.fullmatch(work_key)
+    title = title.strip()
+    if match is None or not title:
+        return None
+
+    authors = document.get("author_name", [])
+    author_names = (
+        [
+            author.strip()[:255]
+            for author in authors
+            if isinstance(author, str) and author.strip()
+        ][:20]
+        if isinstance(authors, list)
+        else []
+    )
+
+    isbn_values = document.get("isbn", [])
+    isbn = None
+    if isinstance(isbn_values, list):
+        isbn = next(
+            (
+                value.strip()
+                for value in isbn_values
+                if isinstance(value, str) and 0 < len(value.strip()) <= 20
+            ),
+            None,
+        )
+
+    languages = document.get("language", [])
+    language = None
+    if isinstance(languages, list):
+        language = next(
+            (
+                value.rsplit("/", 1)[-1][:10]
+                for value in languages
+                if isinstance(value, str) and value
+            ),
+            None,
+        )
+
+    cover_id = document.get("cover_i")
+    cover_url = (
+        f"https://covers.openlibrary.org/b/id/{cover_id}-M.jpg"
+        if isinstance(cover_id, int) and not isinstance(cover_id, bool) and cover_id > 0
+        else None
+    )
+
+    publication_year = document.get("first_publish_year")
+    if isinstance(publication_year, bool) or not isinstance(publication_year, int):
+        publication_year = None
+
+    total_pages = document.get("number_of_pages_median")
+    if (
+        isinstance(total_pages, bool)
+        or not isinstance(total_pages, int)
+        or not 1 <= total_pages <= 1_000_000
+    ):
+        total_pages = None
+
+    return OpenLibraryBook(
+        open_library_id=match.group(1),
+        title=title[:255],
+        author_names=author_names,
+        publication_year=publication_year,
+        cover_url=cover_url,
+        isbn=isbn,
+        language=language,
+        total_pages=total_pages,
+    )

@@ -18,17 +18,12 @@ The application allows users to manage their books and build a personalized read
 - User data persistence with PostgreSQL
 - Login with JWT and authenticated-user resolution
 - Authenticated user profile (`GET /users/me`)
+- Book search through the free Open Library Search API
+- Personal library with per-user reading status
 
 ### Planned
 
-- Protect user and library endpoints with JWT
-- Search books using an external API
-- Personal library management
-- Reading status:
-  - Want to Read
-  - Reading
-  - Read
-  - Dropped
+- Track reading progress and completion dates
 - Book reviews and ratings
 - User profiles
 - Recommendations
@@ -52,9 +47,10 @@ The application allows users to manage their books and build a personalized read
 - [x] Username and email validation
 - [x] JWT authentication
 - [x] Authenticated user profile
-- [ ] Book search API integration
-- [ ] Personal library
-- [ ] Reading status tracking
+- [x] Open Library book search
+- [x] Personal library
+- [x] Reading status tracking
+- [ ] Reading progress and completion dates
 - [ ] Reviews and ratings
 - [ ] User profiles
 - [ ] Recommendations
@@ -71,7 +67,7 @@ Current progress:
 - User validation implemented
 - JWT login and authenticated-user dependency implemented
 - Authenticated user profile endpoint implemented
-- Other business endpoints are not protected by JWT yet
+- Open Library search and authenticated personal library endpoints implemented
 - Initial API endpoints available
 
 ## Project structure
@@ -112,7 +108,39 @@ PostgreSQL data persists in a Docker volume when the services are stopped.
 To try the profile endpoint, create a user with `POST /users/`, sign in with
 `POST /auth/login`, then call `GET /users/me` with the returned access token as a
 Bearer token. In `/docs`, click **Authorize** and enter the token to try the
-protected endpoint.
+protected endpoints.
+
+## Book search and personal library
+
+Book search uses the free Open Library Search API and does not require an API key.
+After signing in, search with `GET /books/search?q=the+hobbit` using the JWT
+Bearer token. Choose a result, then send its fields to `POST /library` with the
+same token and an optional reading `status`:
+
+```json
+{
+  "open_library_id": "OL27482W",
+  "title": "Book title",
+  "author_names": ["J. R. R. Tolkien"],
+  "publication_year": 1937,
+  "cover_url": "https://covers.openlibrary.org/b/id/123-M.jpg",
+  "isbn": "9780000000000",
+  "language": "eng",
+  "total_pages": 310,
+  "status": "Want to Read"
+}
+```
+
+Use the exact book data returned by search. Authenticated library endpoints:
+
+- `GET /library` lists the signed-in user's books.
+- `PATCH /library/{entry_id}` updates a reading status, for example
+  `{"status": "Reading"}`.
+- `DELETE /library/{entry_id}` removes a book from that user's library without
+  deleting the shared catalog record.
+
+Run the backend unit tests from the project root with
+`sudo docker compose exec api python -m unittest discover -s tests -v`.
 
 Changing the application connection does not copy data from an existing MySQL
 database. Existing records must be migrated separately before switching over.

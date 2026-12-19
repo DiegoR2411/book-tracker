@@ -21,10 +21,10 @@ The application allows users to manage their books and build a personalized read
 - Book search through the free Open Library Search API
 - Personal library with per-user reading status
 - Reading progress and start/completion dates
+- Book details and owner-managed reviews
 
 ### Planned
 
-- Book reviews and ratings
 - User profiles
 - Recommendations
 
@@ -51,7 +51,7 @@ The application allows users to manage their books and build a personalized read
 - [x] Personal library
 - [x] Reading status tracking
 - [x] Reading progress and completion dates
-- [ ] Reviews and ratings
+- [x] Book details and reviews
 - [ ] User profiles
 - [ ] Recommendations
 
@@ -69,6 +69,7 @@ Current progress:
 - Authenticated user profile endpoint implemented
 - Open Library search and authenticated personal library endpoints implemented
 - Reading progress and start/completion timestamps implemented
+- Owner-scoped book details and reviews implemented
 - Initial API endpoints available
 
 ## Project structure
@@ -115,36 +116,54 @@ protected endpoints.
 
 Book search uses the free Open Library Search API and does not require an API key.
 After signing in, search with `GET /books/search?q=the+hobbit` using the JWT
-Bearer token. Choose a result, then send its fields to `POST /library` with the
-same token and an optional reading `status`:
+Bearer token. Choose a result and send its `open_library_id` to `POST /library`
+with the same token. The backend verifies the work exists in Open Library and
+uses the provider's metadata.
+
+```json
+{"open_library_id": "OL27482W"}
+```
+
+Authenticated library endpoints:
+
+- `POST /library` adds a book with initial status `want_to_read`; reading dates
+  start as `null`, independently of when it was added. Do not send `status` in
+  the add request; the `open_library_id` is the only required field.
+- `GET /library` lists the signed-in user's books.
+- `GET /library/{entry_id}` returns the book, authors, reading data, and reviews.
+- `PATCH /library/{entry_id}` updates a reading status, for example
+  `{"status": "reading"}`. Supported statuses are `want_to_read`, `reading`,
+  `finished`, `dropped`, and `on_hold`.
+- `PATCH /library/{entry_id}/progress` updates the current page, for example
+  `{"current_page": 42}`. Page numbers cannot be negative or exceed the known
+  total page count. Progress starts reading automatically when the book is
+  pending or dropped.
+- `PATCH /library/{entry_id}/dates` allows manual corrections. Send both
+  `start_date` and `finish_date` (either can be `null`); future dates, an end
+  before the start, or dates inconsistent with the status are rejected.
+- Starting after `want_to_read` or `dropped` records today's start date.
+  Resuming from `on_hold` preserves the previous start date. Finishing preserves
+  the start date and records today's finish date. Returning to pending clears
+  both dates.
+- `DELETE /library/{entry_id}` removes a book from that user's library without
+  deleting the shared catalog record.
+- `GET /books/{book_id}/reviews` lists reviews for the catalog book.
+- `POST /books/{book_id}/reviews` creates one review per user/book; it must
+  contain a rating from 1 to 5, a comment, or both.
+- `PUT /books/{book_id}/reviews/{review_id}` replaces the user's own review;
+  `DELETE` on the same path removes it. Other users' reviews cannot be changed.
+  Reviews remain attached to the shared catalog book if someone removes it from
+  their personal library.
+
+Review example:
 
 ```json
 {
-  "open_library_id": "OL27482W",
-  "title": "Book title",
-  "author_names": ["J. R. R. Tolkien"],
-  "publication_year": 1937,
-  "cover_url": "https://covers.openlibrary.org/b/id/123-M.jpg",
-  "isbn": "9780000000000",
-  "language": "eng",
-  "total_pages": 310,
-  "status": "Want to Read"
+  "rating": 5,
+  "content": "A great book.",
+  "contains_spoilers": false
 }
 ```
-
-Use the exact book data returned by search. Authenticated library endpoints:
-
-- `GET /library` lists the signed-in user's books.
-- `PATCH /library/{entry_id}` updates a reading status, for example
-  `{"status": "Reading"}`.
-- `PATCH /library/{entry_id}/progress` updates the current page, for example
-  `{"current_page": 42}`. Page numbers cannot be negative or exceed the known
-  total page count. Progress updates start the reading date; changing the status
-  to `Read` records the completion date and sets the page to the known total.
-- Changing a completed book to `Re-reading` starts a new reading cycle, clears
-  its completion date, resets its page count, and increments the reread count.
-- `DELETE /library/{entry_id}` removes a book from that user's library without
-  deleting the shared catalog record.
 
 Run the backend unit tests from the project root with
 `sudo docker compose exec api python -m unittest discover -s tests -v`. Rebuild

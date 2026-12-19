@@ -1,7 +1,15 @@
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
@@ -14,6 +22,13 @@ if TYPE_CHECKING:
 
 class Review(Base):
     __tablename__ = "reviews"
+    __table_args__ = (
+        UniqueConstraint("user_id", "book_id", name="uq_review_user_book"),
+        CheckConstraint(
+            "rating IS NULL OR (rating >= 1 AND rating <= 5)",
+            name="ck_reviews_rating_range",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         primary_key=True,
@@ -30,9 +45,14 @@ class Review(Base):
         nullable=False
     )
 
-    content: Mapped[str] = mapped_column(
+    content: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False
+        nullable=True
+    )
+
+    rating: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True
     )
 
     contains_spoilers: Mapped[bool] = mapped_column(

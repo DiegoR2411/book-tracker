@@ -14,5 +14,13 @@ class LibraryEntryNotFoundError(Exception):
     pass
 
 
+class CatalogBookNotFoundError(Exception):
+    pass
+
+
 class ReadingProgressOutOfRangeError(Exception):
+    pass
+
+
+class ReadingDatesInconsistentError(Exception):
     pass

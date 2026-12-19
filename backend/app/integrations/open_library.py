@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from app.exceptions.books import (
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
+    CatalogBookNotFoundError,
 )
 from app.schemas.books import OpenLibraryBook
 
@@ -53,6 +54,13 @@ def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
         for document in payload["docs"]
         if (book := _parse_document(document)) is not None
     ]
+
+
+def get_book(open_library_id: str) -> OpenLibraryBook:
+    books = search_books(f"key:/works/{open_library_id}", limit=1)
+    if not books or books[0].open_library_id != open_library_id:
+        raise CatalogBookNotFoundError
+    return books[0]
 
 
 def _parse_document(document: object) -> OpenLibraryBook | None:

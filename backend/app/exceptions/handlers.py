@@ -6,9 +6,12 @@ from app.exceptions.books import (
     BookAlreadyInLibraryError,
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
+    CatalogBookNotFoundError,
     LibraryEntryNotFoundError,
+    ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
 )
+from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
 from app.exceptions.user import (
     UsernameAlreadyExistsError,
     EmailAlreadyExistsError,
@@ -87,6 +90,16 @@ def register_exception_handlers(app: FastAPI):
             content={"detail": "Library entry not found"},
         )
 
+    @app.exception_handler(CatalogBookNotFoundError)
+    async def catalog_book_not_found_handler(
+        request: Request,
+        exc: CatalogBookNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Book not found"},
+        )
+
     @app.exception_handler(ReadingProgressOutOfRangeError)
     async def reading_progress_out_of_range_handler(
         request: Request,
@@ -95,4 +108,34 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"detail": "Current page cannot exceed the book's total pages"},
+        )
+
+    @app.exception_handler(ReadingDatesInconsistentError)
+    async def reading_dates_inconsistent_handler(
+        request: Request,
+        exc: ReadingDatesInconsistentError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": "Reading dates are not consistent with the book status"},
+        )
+
+    @app.exception_handler(ReviewAlreadyExistsError)
+    async def review_already_exists_handler(
+        request: Request,
+        exc: ReviewAlreadyExistsError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "You already reviewed this book"},
+        )
+
+    @app.exception_handler(ReviewNotFoundError)
+    async def review_not_found_handler(
+        request: Request,
+        exc: ReviewNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Review not found"},
         )

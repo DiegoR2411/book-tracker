@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
@@ -57,13 +57,13 @@ class Library(Base):
         default=0
     )
 
-    started_reading_at: Mapped[datetime | None] = mapped_column(
-        DateTime(),
+    start_date: Mapped[date | None] = mapped_column(
+        Date,
         nullable=True
     )
 
-    finished_reading_at: Mapped[datetime | None] = mapped_column(
-        DateTime(),
+    finish_date: Mapped[date | None] = mapped_column(
+        Date,
         nullable=True
     )
 

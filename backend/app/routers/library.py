@@ -4,16 +4,29 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
+from app.integrations.open_library import get_book
 from app.models.user import User
 from app.schemas.books import (
     AddLibraryBookRequest,
+    LibraryBookDetailResponse,
     LibraryEntryResponse,
+    UpdateReadingDatesRequest,
     UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,
 )
 from app.services.library import LibraryService
 
 router = APIRouter(prefix="/library", tags=["library"])
+
+
+@router.get("/{entry_id}", response_model=LibraryBookDetailResponse)
+def get_library_book_detail(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryBookDetailResponse:
+    return library_service.get_entry_detail(db, current_user, entry_id)
 
 
 @router.get("/", response_model=list[LibraryEntryResponse])
@@ -36,7 +49,8 @@ def add_book_to_library(
     current_user: User = Depends(get_current_user),
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryEntryResponse:
-    return library_service.add_book(db, current_user, request)
+    book = get_book(request.open_library_id)
+    return library_service.add_book(db, current_user, book)
 
 
 @router.patch("/{entry_id}", response_model=LibraryEntryResponse)
@@ -64,6 +78,17 @@ def update_library_progress(
         entry_id,
         request.current_page,
     )
+
+
+@router.patch("/{entry_id}/dates", response_model=LibraryEntryResponse)
+def update_library_dates(
+    entry_id: int,
+    request: UpdateReadingDatesRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    return library_service.update_dates(db, current_user, entry_id, request)
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -7,8 +7,9 @@ from urllib.parse import parse_qs, urlparse
 from app.exceptions.books import (
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
+    CatalogBookNotFoundError,
 )
-from app.integrations.open_library import search_books
+from app.integrations.open_library import get_book, search_books
 
 
 class FakeResponse:
@@ -26,6 +27,36 @@ class FakeResponse:
 
 
 class OpenLibrarySearchTests(unittest.TestCase):
+    @patch("app.integrations.open_library.urlopen")
+    def test_get_book_resolves_the_requested_work_from_open_library(self, urlopen):
+        urlopen.return_value = FakeResponse(
+            json.dumps(
+                {
+                    "docs": [
+                        {
+                            "key": "/works/OL123W",
+                            "title": "The Hobbit",
+                            "author_name": ["J. R. R. Tolkien"],
+                        }
+                    ]
+                }
+            ).encode()
+        )
+
+        book = get_book("OL123W")
+
+        self.assertEqual(book.open_library_id, "OL123W")
+        self.assertEqual(book.title, "The Hobbit")
+        query = parse_qs(urlparse(urlopen.call_args.args[0].full_url).query)
+        self.assertEqual(query["q"], ["key:/works/OL123W"])
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_get_book_rejects_unknown_work_ids(self, urlopen):
+        urlopen.return_value = FakeResponse(json.dumps({"docs": []}).encode())
+
+        with self.assertRaises(CatalogBookNotFoundError):
+            get_book("OL123W")
+
     @patch("app.integrations.open_library.urlopen")
     def test_search_maps_open_library_results(self, urlopen):
         urlopen.return_value = FakeResponse(

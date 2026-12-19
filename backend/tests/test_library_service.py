@@ -1,4 +1,5 @@
 import unittest
+from datetime import date, timedelta
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -9,13 +10,15 @@ from app.enums.reading_status import ReadingStatus
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
     LibraryEntryNotFoundError,
+    ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
 )
 from app.models.book import Book
 from app.models.library import Library
 from app.models.user import User
 from app.schemas.books import (
-    AddLibraryBookRequest,
+    OpenLibraryBook,
+    UpdateReadingDatesRequest,
     UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,
 )
@@ -47,7 +50,7 @@ class LibraryServiceTests(unittest.TestCase):
         self.engine.dispose()
 
     def test_add_list_update_and_remove_book(self):
-        request = AddLibraryBookRequest(
+        request = OpenLibraryBook(
             open_library_id="OL123W",
             title="The Hobbit",
             author_names=["J. R. R. Tolkien"],
@@ -66,12 +69,15 @@ class LibraryServiceTests(unittest.TestCase):
             UpdateReadingStatusRequest(status=ReadingStatus.READING),
         )
         self.assertEqual(updated.status, ReadingStatus.READING)
+        self.assertIsNotNone(updated.start_date)
+        self.assertIsNone(updated.finish_date)
 
         self.service.remove_entry(self.db, self.user, entry.id)
         self.assertEqual(self.service.list_entries(self.db, self.user), [])
+        self.assertIsNotNone(self.db.get(Book, entry.book.id))
 
     def test_duplicate_book_is_rejected_for_same_user(self):
-        request = AddLibraryBookRequest(
+        request = OpenLibraryBook(
             open_library_id="OL123W",
             title="The Hobbit",
         )
@@ -84,7 +90,7 @@ class LibraryServiceTests(unittest.TestCase):
         entry = self.service.add_book(
             self.db,
             self.user,
-            AddLibraryBookRequest(open_library_id="OL123W", title="The Hobbit"),
+            OpenLibraryBook(open_library_id="OL123W", title="The Hobbit"),
         )
 
         self.assertEqual(self.service.list_entries(self.db, self.other_user), [])
@@ -93,7 +99,7 @@ class LibraryServiceTests(unittest.TestCase):
                 self.db,
                 self.other_user,
                 entry.id,
-                UpdateReadingStatusRequest(status=ReadingStatus.READ),
+                UpdateReadingStatusRequest(status=ReadingStatus.FINISHED),
             )
         with self.assertRaises(LibraryEntryNotFoundError):
             self.service.remove_entry(self.db, self.other_user, entry.id)
@@ -114,7 +120,7 @@ class LibraryServiceTests(unittest.TestCase):
         entry = self.service.add_book(
             self.db,
             self.user,
-            AddLibraryBookRequest(
+            OpenLibraryBook(
                 open_library_id="OL123W",
                 title="The Hobbit",
                 total_pages=310,
@@ -130,16 +136,16 @@ class LibraryServiceTests(unittest.TestCase):
 
         self.assertEqual(updated.current_page, 42)
         self.assertEqual(updated.status, ReadingStatus.READING)
-        self.assertIsNotNone(updated.started_reading_at)
-        self.assertIsNone(updated.finished_reading_at)
+        self.assertIsNotNone(updated.start_date)
+        self.assertIsNone(updated.finish_date)
         with self.assertRaises(ReadingProgressOutOfRangeError):
             self.service.update_progress(self.db, self.user, entry.id, 311)
 
-    def test_marking_read_records_completion_and_rereading_starts_new_cycle(self):
+    def test_finishing_and_resuming_reading_starts_new_cycle(self):
         entry = self.service.add_book(
             self.db,
             self.user,
-            AddLibraryBookRequest(
+            OpenLibraryBook(
                 open_library_id="OL123W",
                 title="The Hobbit",
                 total_pages=310,
@@ -150,50 +156,193 @@ class LibraryServiceTests(unittest.TestCase):
             self.db,
             self.user,
             entry.id,
-            UpdateReadingStatusRequest(status=ReadingStatus.READ),
+            UpdateReadingStatusRequest(status=ReadingStatus.FINISHED),
         )
 
         self.assertEqual(completed.current_page, 310)
-        self.assertIsNotNone(completed.started_reading_at)
-        self.assertIsNotNone(completed.finished_reading_at)
+        self.assertIsNone(completed.start_date)
+        self.assertIsNotNone(completed.finish_date)
         self.assertEqual(completed.re_read_count, 0)
 
         rereading = self.service.update_status(
             self.db,
             self.user,
             entry.id,
-            UpdateReadingStatusRequest(status=ReadingStatus.RE_READING),
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
         )
 
-        self.assertEqual(rereading.status, ReadingStatus.RE_READING)
+        self.assertEqual(rereading.status, ReadingStatus.READING)
         self.assertEqual(rereading.current_page, 0)
         self.assertEqual(rereading.re_read_count, 1)
-        self.assertIsNotNone(rereading.started_reading_at)
-        self.assertIsNone(rereading.finished_reading_at)
+        self.assertIsNotNone(rereading.start_date)
+        self.assertIsNone(rereading.finish_date)
 
         unchanged = self.service.update_status(
             self.db,
             self.user,
             entry.id,
-            UpdateReadingStatusRequest(status=ReadingStatus.RE_READING),
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
         )
         self.assertEqual(unchanged.re_read_count, 1)
 
-    def test_initial_read_status_sets_dates_and_page_count(self):
+    def test_new_books_always_start_pending_without_reading_dates(self):
         entry = self.service.add_book(
             self.db,
             self.user,
-            AddLibraryBookRequest(
+            OpenLibraryBook(
                 open_library_id="OL123W",
                 title="The Hobbit",
                 total_pages=310,
-                status=ReadingStatus.READ,
             ),
         )
 
-        self.assertEqual(entry.current_page, 310)
-        self.assertIsNotNone(entry.started_reading_at)
-        self.assertIsNotNone(entry.finished_reading_at)
+        self.assertEqual(entry.current_page, 0)
+        self.assertEqual(entry.status, ReadingStatus.WANT_TO_READ)
+        self.assertIsNone(entry.start_date)
+        self.assertIsNone(entry.finish_date)
+
+    def test_on_hold_preserves_start_date_and_resume_does_not_replace_it(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL123W", title="The Hobbit"),
+        )
+        reading = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+        start_date = reading.start_date
+
+        paused = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.ON_HOLD),
+        )
+        resumed = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+
+        self.assertEqual(paused.start_date, start_date)
+        self.assertIsNone(paused.finish_date)
+        self.assertEqual(resumed.start_date, start_date)
+
+    def test_dropping_and_resuming_starts_a_new_date_and_pending_clears_dates(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL123W", title="The Hobbit"),
+        )
+        self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+        historical_start = date.today() - timedelta(days=8)
+        reading = self.service.update_dates(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingDatesRequest(
+                start_date=historical_start,
+                finish_date=None,
+            ),
+        )
+        dropped = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.DROPPED),
+        )
+        resumed = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+
+        self.assertEqual(dropped.start_date, historical_start)
+        self.assertIsNone(dropped.finish_date)
+        self.assertEqual(resumed.start_date, date.today())
+
+        pending = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.WANT_TO_READ),
+        )
+        self.assertIsNone(pending.start_date)
+        self.assertIsNone(pending.finish_date)
+
+    def test_manual_reading_dates_require_status_consistency(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL123W", title="The Hobbit"),
+        )
+        with self.assertRaises(ReadingDatesInconsistentError):
+            self.service.update_dates(
+                self.db,
+                self.user,
+                entry.id,
+                UpdateReadingDatesRequest(
+                    start_date=date.today() - timedelta(days=3),
+                    finish_date=None,
+                ),
+            )
+
+        self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+        start_date = date.today() - timedelta(days=10)
+        finish_date = date.today() - timedelta(days=2)
+        updated = self.service.update_dates(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingDatesRequest(
+                start_date=start_date,
+                finish_date=None,
+            ),
+        )
+        self.assertEqual(updated.start_date, start_date)
+
+        self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.FINISHED),
+        )
+        updated = self.service.update_dates(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingDatesRequest(
+                start_date=start_date,
+                finish_date=finish_date,
+            ),
+        )
+        self.assertEqual(updated.start_date, start_date)
+        self.assertEqual(updated.finish_date, finish_date)
+
+    def test_manual_dates_reject_future_and_inverted_ranges(self):
+        future = date.today() + timedelta(days=1)
+        with self.assertRaises(ValueError):
+            UpdateReadingDatesRequest(start_date=future, finish_date=None)
+        with self.assertRaises(ValueError):
+            UpdateReadingDatesRequest(
+                start_date=date.today(),
+                finish_date=date.today() - timedelta(days=1),
+            )
 
 
 if __name__ == "__main__":

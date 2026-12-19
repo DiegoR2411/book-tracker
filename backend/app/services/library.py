@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
     LibraryEntryNotFoundError,
+    ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
 )
 from app.enums.reading_status import ReadingStatus
@@ -14,11 +15,16 @@ from app.models.author import Author
 from app.models.book import Book
 from app.models.book_author import BookAuthor
 from app.models.library import Library
+from app.models.review import Review
 from app.models.user import User
 from app.schemas.books import (
     AddLibraryBookRequest,
     BookResponse,
+    LibraryBookDetailResponse,
     LibraryEntryResponse,
+    OpenLibraryBook,
+    ReviewResponse,
+    UpdateReadingDatesRequest,
     UpdateReadingStatusRequest,
 )
 
@@ -33,25 +39,67 @@ class LibraryService:
         )
         return [_to_response(entry) for entry in db.scalars(statement).all()]
 
+    def get_entry_detail(
+        self,
+        db: Session,
+        user: User,
+        entry_id: int,
+    ) -> LibraryBookDetailResponse:
+        statement = (
+            select(Library)
+            .options(
+                _entry_load_options(),
+                joinedload(Library.book)
+                .selectinload(Book.reviews)
+                .joinedload(Review.user),
+            )
+            .where(Library.id == entry_id, Library.user_id == user.id)
+        )
+        entry = db.scalar(statement)
+        if entry is None:
+            raise LibraryEntryNotFoundError
+
+        return LibraryBookDetailResponse(
+            **_to_response(entry).model_dump(),
+            reviews=[
+                ReviewResponse(
+                    id=review.id,
+                    user_id=review.user_id,
+                    username=review.user.username,
+                    book_id=review.book_id,
+                    rating=review.rating,
+                    content=review.content,
+                    contains_spoilers=review.contains_spoilers,
+                    created_at=review.created_at,
+                    updated_at=review.updated_at,
+                )
+                for review in sorted(
+                    entry.book.reviews,
+                    key=lambda review: (review.created_at, review.id),
+                    reverse=True,
+                )
+            ],
+        )
+
     def add_book(
         self,
         db: Session,
         user: User,
-        request: AddLibraryBookRequest,
+        book_data: OpenLibraryBook,
     ) -> LibraryEntryResponse:
-        api_id = f"openlibrary:{request.open_library_id}"
+        api_id = f"openlibrary:{book_data.open_library_id}"
         book = db.scalar(select(Book).where(Book.api_id == api_id))
 
         if book is None:
             book = Book(
                 api_id=api_id,
                 source="openlibrary",
-                title=request.title,
-                publication_year=request.publication_year,
-                cover_url=request.cover_url,
-                isbn=request.isbn,
-                language=request.language,
-                total_pages=request.total_pages,
+                title=book_data.title,
+                publication_year=book_data.publication_year,
+                cover_url=book_data.cover_url,
+                isbn=book_data.isbn,
+                language=book_data.language,
+                total_pages=book_data.total_pages,
             )
             try:
                 with db.begin_nested():
@@ -62,7 +110,7 @@ class LibraryService:
                 if book is None:
                     raise
             else:
-                self._add_authors(db, book, request.author_names)
+                self._add_authors(db, book, book_data.author_names)
 
         existing_entry = db.scalar(
             select(Library).where(
@@ -73,17 +121,11 @@ class LibraryService:
         if existing_entry is not None:
             raise BookAlreadyInLibraryError
 
-        entry = Library(user_id=user.id, book_id=book.id, status=request.status)
-        if request.status in {
-            ReadingStatus.READING,
-            ReadingStatus.RE_READING,
-            ReadingStatus.READ,
-        }:
-            entry.started_reading_at = datetime.now(timezone.utc)
-        if request.status == ReadingStatus.READ:
-            entry.finished_reading_at = datetime.now(timezone.utc)
-            if book.total_pages is not None:
-                entry.current_page = book.total_pages
+        entry = Library(
+            user_id=user.id,
+            book_id=book.id,
+            status=ReadingStatus.WANT_TO_READ,
+        )
         db.add(entry)
         try:
             db.commit()
@@ -112,33 +154,58 @@ class LibraryService:
             raise LibraryEntryNotFoundError
 
         now = datetime.now(timezone.utc)
+        today = now.date()
         previous_status = entry.status
-        if request.status == ReadingStatus.RE_READING:
-            if previous_status != ReadingStatus.RE_READING:
-                if (
-                    previous_status == ReadingStatus.READ
-                    or entry.finished_reading_at is not None
-                ):
+        if request.status == ReadingStatus.WANT_TO_READ:
+            entry.start_date = None
+            entry.finish_date = None
+            entry.current_page = 0
+        elif request.status == ReadingStatus.READING:
+            if previous_status in {
+                ReadingStatus.WANT_TO_READ,
+                ReadingStatus.DROPPED,
+                ReadingStatus.FINISHED,
+            }:
+                entry.start_date = today
+                entry.finish_date = None
+                if previous_status == ReadingStatus.FINISHED:
                     entry.re_read_count += 1
                     entry.current_page = 0
-                entry.started_reading_at = now
-                entry.finished_reading_at = None
-        elif request.status == ReadingStatus.READING:
-            if entry.started_reading_at is None:
-                entry.started_reading_at = now
-            if previous_status == ReadingStatus.READ:
-                entry.finished_reading_at = None
-        elif request.status == ReadingStatus.READ:
-            if previous_status != ReadingStatus.READ or entry.finished_reading_at is None:
-                if entry.started_reading_at is None:
-                    entry.started_reading_at = now
+            elif entry.start_date is None:
+                entry.start_date = today
+            entry.finish_date = None
+        elif request.status == ReadingStatus.FINISHED:
+            if previous_status != ReadingStatus.FINISHED or entry.finish_date is None:
+                entry.finish_date = today
                 if entry.book.total_pages is not None:
                     entry.current_page = entry.book.total_pages
-                entry.finished_reading_at = now
-        elif previous_status == ReadingStatus.READ:
-            entry.finished_reading_at = None
+        else:
+            entry.finish_date = None
 
         entry.status = request.status
+        db.commit()
+        return self._get_entry_response(db, user.id, entry.id)
+
+    def update_dates(
+        self,
+        db: Session,
+        user: User,
+        entry_id: int,
+        request: UpdateReadingDatesRequest,
+    ) -> LibraryEntryResponse:
+        entry = self._get_entry(db, user.id, entry_id)
+        if entry is None:
+            raise LibraryEntryNotFoundError
+
+        if not _dates_match_status(
+            entry.status,
+            request.start_date,
+            request.finish_date,
+        ):
+            raise ReadingDatesInconsistentError
+
+        entry.start_date = request.start_date
+        entry.finish_date = request.finish_date
         db.commit()
         return self._get_entry_response(db, user.id, entry.id)
 
@@ -158,15 +225,27 @@ class LibraryService:
         ):
             raise ReadingProgressOutOfRangeError
 
-        now = datetime.now(timezone.utc)
-        if current_page != entry.current_page and entry.status == ReadingStatus.READ:
-            entry.status = ReadingStatus.RE_READING
+        today = datetime.now(timezone.utc).date()
+        if current_page != entry.current_page and entry.status == ReadingStatus.FINISHED:
+            entry.status = ReadingStatus.READING
             entry.re_read_count += 1
-            entry.finished_reading_at = None
-            entry.started_reading_at = now
-        elif current_page > 0 and entry.started_reading_at is None:
-            entry.started_reading_at = now
-            if entry.status == ReadingStatus.WANT_TO_READ:
+            entry.finish_date = None
+            entry.start_date = today
+        elif current_page > 0 and entry.status in {
+            ReadingStatus.WANT_TO_READ,
+            ReadingStatus.DROPPED,
+        }:
+            entry.start_date = today
+            entry.finish_date = None
+            entry.status = ReadingStatus.READING
+        elif current_page > 0 and entry.status == ReadingStatus.ON_HOLD:
+            if entry.start_date is None:
+                entry.start_date = today
+            entry.finish_date = None
+            entry.status = ReadingStatus.READING
+        elif current_page > 0 and entry.start_date is None:
+            entry.start_date = today
+            if entry.status != ReadingStatus.FINISHED:
                 entry.status = ReadingStatus.READING
 
         entry.current_page = current_page
@@ -239,8 +318,8 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
         current_page=entry.current_page,
         re_read_count=entry.re_read_count,
         added_at=entry.added_at,
-        started_reading_at=entry.started_reading_at,
-        finished_reading_at=entry.finished_reading_at,
+        start_date=entry.start_date,
+        finish_date=entry.finish_date,
         book=BookResponse(
             id=book.id,
             open_library_id=(
@@ -259,3 +338,17 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
             total_pages=book.total_pages,
         ),
     )
+
+
+def _dates_match_status(
+    status: ReadingStatus,
+    start_date: date | None,
+    finish_date: date | None,
+) -> bool:
+    if status == ReadingStatus.WANT_TO_READ:
+        return start_date is None and finish_date is None
+    if status == ReadingStatus.READING:
+        return start_date is not None and finish_date is None
+    if status == ReadingStatus.FINISHED:
+        return finish_date is not None
+    return finish_date is None

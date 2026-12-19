@@ -16,10 +16,11 @@ The application allows users to manage their books and build a personalized read
 - Username and email validation
 - Password hashing
 - User data persistence with PostgreSQL
+- Login with JWT and authenticated-user resolution
 
 ### Planned
 
-- User authentication with JWT
+- Protect user and library endpoints with JWT
 - Search books using an external API
 - Personal library management
 - Reading status:
@@ -48,7 +49,7 @@ The application allows users to manage their books and build a personalized read
 - [x] User creation
 - [x] Password hashing
 - [x] Username and email validation
-- [ ] JWT authentication
+- [x] JWT authentication
 - [ ] Book search API integration
 - [ ] Personal library
 - [ ] Reading status tracking
@@ -66,6 +67,8 @@ Current progress:
 - Database integration completed
 - User module implemented
 - User validation implemented
+- JWT login and authenticated-user dependency implemented
+- Existing business endpoints are not protected by JWT yet
 - Initial API endpoints available
 
 ## Local development with PostgreSQL

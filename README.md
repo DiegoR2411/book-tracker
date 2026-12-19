@@ -83,8 +83,9 @@ compose.yaml
 
 ## Run locally with Docker
 
-Docker Compose starts PostgreSQL and the API together. The API waits for the
-database to become healthy, applies pending migrations, and then starts FastAPI.
+Docker Compose starts PostgreSQL, the API, and the React frontend together. The
+API waits for the database to become healthy, applies pending migrations, and
+then starts FastAPI.
 
 The root `.env` file is already present in this checkout and is ignored by Git.
 Keep your existing values; do not commit this file. For a fresh clone, create it
@@ -99,6 +100,9 @@ docker compose up --build
 
 The API is available at `http://localhost:8000`. FastAPI provides interactive
 API documentation (Swagger UI) at `http://localhost:8000/docs`.
+The React app is available at `http://localhost:5173`; FastAPI permits browser
+requests from the local Vite origins `http://localhost:5173` and
+`http://127.0.0.1:5173` only. It sends API requests to `http://localhost:8000`.
 PostgreSQL is available to host tools at `localhost:5433` (override
 `DB_PUBLISH_PORT` in `.env` if that port is also in use); containers connect to
 it internally on port `5432`.
@@ -154,6 +158,10 @@ Authenticated library endpoints:
   `DELETE` on the same path removes it. Other users' reviews cannot be changed.
   Reviews remain attached to the shared catalog book if someone removes it from
   their personal library.
+
+The frontend lives under `frontend/` and uses React, TypeScript, Vite, and npm.
+For local development outside Docker, use Node.js 24 LTS, then run `npm ci`
+and `npm run dev` from that directory.
 
 Review example:
 

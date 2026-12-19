@@ -9,11 +9,16 @@ from app.enums.reading_status import ReadingStatus
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
     LibraryEntryNotFoundError,
+    ReadingProgressOutOfRangeError,
 )
 from app.models.book import Book
 from app.models.library import Library
 from app.models.user import User
-from app.schemas.books import AddLibraryBookRequest, UpdateReadingStatusRequest
+from app.schemas.books import (
+    AddLibraryBookRequest,
+    UpdateReadingProgressRequest,
+    UpdateReadingStatusRequest,
+)
 from app.services.library import LibraryService
 
 
@@ -104,6 +109,91 @@ class LibraryServiceTests(unittest.TestCase):
 
         self.assertEqual(entries[0].book.title, "Old book")
         self.assertIsNone(entries[0].book.open_library_id)
+
+    def test_progress_starts_reading_and_rejects_pages_over_total(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            AddLibraryBookRequest(
+                open_library_id="OL123W",
+                title="The Hobbit",
+                total_pages=310,
+            ),
+        )
+
+        updated = self.service.update_progress(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingProgressRequest(current_page=42).current_page,
+        )
+
+        self.assertEqual(updated.current_page, 42)
+        self.assertEqual(updated.status, ReadingStatus.READING)
+        self.assertIsNotNone(updated.started_reading_at)
+        self.assertIsNone(updated.finished_reading_at)
+        with self.assertRaises(ReadingProgressOutOfRangeError):
+            self.service.update_progress(self.db, self.user, entry.id, 311)
+
+    def test_marking_read_records_completion_and_rereading_starts_new_cycle(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            AddLibraryBookRequest(
+                open_library_id="OL123W",
+                title="The Hobbit",
+                total_pages=310,
+            ),
+        )
+
+        completed = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READ),
+        )
+
+        self.assertEqual(completed.current_page, 310)
+        self.assertIsNotNone(completed.started_reading_at)
+        self.assertIsNotNone(completed.finished_reading_at)
+        self.assertEqual(completed.re_read_count, 0)
+
+        rereading = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.RE_READING),
+        )
+
+        self.assertEqual(rereading.status, ReadingStatus.RE_READING)
+        self.assertEqual(rereading.current_page, 0)
+        self.assertEqual(rereading.re_read_count, 1)
+        self.assertIsNotNone(rereading.started_reading_at)
+        self.assertIsNone(rereading.finished_reading_at)
+
+        unchanged = self.service.update_status(
+            self.db,
+            self.user,
+            entry.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.RE_READING),
+        )
+        self.assertEqual(unchanged.re_read_count, 1)
+
+    def test_initial_read_status_sets_dates_and_page_count(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            AddLibraryBookRequest(
+                open_library_id="OL123W",
+                title="The Hobbit",
+                total_pages=310,
+                status=ReadingStatus.READ,
+            ),
+        )
+
+        self.assertEqual(entry.current_page, 310)
+        self.assertIsNotNone(entry.started_reading_at)
+        self.assertIsNotNone(entry.finished_reading_at)
 
 
 if __name__ == "__main__":

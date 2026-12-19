@@ -8,6 +8,7 @@ from app.models.user import User
 from app.schemas.books import (
     AddLibraryBookRequest,
     LibraryEntryResponse,
+    UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,
 )
 from app.services.library import LibraryService
@@ -47,6 +48,22 @@ def update_library_status(
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryEntryResponse:
     return library_service.update_status(db, current_user, entry_id, request)
+
+
+@router.patch("/{entry_id}/progress", response_model=LibraryEntryResponse)
+def update_library_progress(
+    entry_id: int,
+    request: UpdateReadingProgressRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    return library_service.update_progress(
+        db,
+        current_user,
+        entry_id,
+        request.current_page,
+    )
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

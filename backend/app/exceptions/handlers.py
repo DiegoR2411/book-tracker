@@ -7,6 +7,7 @@ from app.exceptions.books import (
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
     LibraryEntryNotFoundError,
+    ReadingProgressOutOfRangeError,
 )
 from app.exceptions.user import (
     UsernameAlreadyExistsError,
@@ -84,4 +85,14 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
             content={"detail": "Library entry not found"},
+        )
+
+    @app.exception_handler(ReadingProgressOutOfRangeError)
+    async def reading_progress_out_of_range_handler(
+        request: Request,
+        exc: ReadingProgressOutOfRangeError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": "Current page cannot exceed the book's total pages"},
         )

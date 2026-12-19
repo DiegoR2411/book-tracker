@@ -12,3 +12,7 @@ class BookAlreadyInLibraryError(Exception):
 
 class LibraryEntryNotFoundError(Exception):
     pass
+
+
+class ReadingProgressOutOfRangeError(Exception):
+    pass

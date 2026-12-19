@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -5,7 +7,9 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
     LibraryEntryNotFoundError,
+    ReadingProgressOutOfRangeError,
 )
+from app.enums.reading_status import ReadingStatus
 from app.models.author import Author
 from app.models.book import Book
 from app.models.book_author import BookAuthor
@@ -70,6 +74,16 @@ class LibraryService:
             raise BookAlreadyInLibraryError
 
         entry = Library(user_id=user.id, book_id=book.id, status=request.status)
+        if request.status in {
+            ReadingStatus.READING,
+            ReadingStatus.RE_READING,
+            ReadingStatus.READ,
+        }:
+            entry.started_reading_at = datetime.now(timezone.utc)
+        if request.status == ReadingStatus.READ:
+            entry.finished_reading_at = datetime.now(timezone.utc)
+            if book.total_pages is not None:
+                entry.current_page = book.total_pages
         db.add(entry)
         try:
             db.commit()
@@ -97,7 +111,65 @@ class LibraryService:
         if entry is None:
             raise LibraryEntryNotFoundError
 
+        now = datetime.now(timezone.utc)
+        previous_status = entry.status
+        if request.status == ReadingStatus.RE_READING:
+            if previous_status != ReadingStatus.RE_READING:
+                if (
+                    previous_status == ReadingStatus.READ
+                    or entry.finished_reading_at is not None
+                ):
+                    entry.re_read_count += 1
+                    entry.current_page = 0
+                entry.started_reading_at = now
+                entry.finished_reading_at = None
+        elif request.status == ReadingStatus.READING:
+            if entry.started_reading_at is None:
+                entry.started_reading_at = now
+            if previous_status == ReadingStatus.READ:
+                entry.finished_reading_at = None
+        elif request.status == ReadingStatus.READ:
+            if previous_status != ReadingStatus.READ or entry.finished_reading_at is None:
+                if entry.started_reading_at is None:
+                    entry.started_reading_at = now
+                if entry.book.total_pages is not None:
+                    entry.current_page = entry.book.total_pages
+                entry.finished_reading_at = now
+        elif previous_status == ReadingStatus.READ:
+            entry.finished_reading_at = None
+
         entry.status = request.status
+        db.commit()
+        return self._get_entry_response(db, user.id, entry.id)
+
+    def update_progress(
+        self,
+        db: Session,
+        user: User,
+        entry_id: int,
+        current_page: int,
+    ) -> LibraryEntryResponse:
+        entry = self._get_entry(db, user.id, entry_id)
+        if entry is None:
+            raise LibraryEntryNotFoundError
+        if (
+            entry.book.total_pages is not None
+            and current_page > entry.book.total_pages
+        ):
+            raise ReadingProgressOutOfRangeError
+
+        now = datetime.now(timezone.utc)
+        if current_page != entry.current_page and entry.status == ReadingStatus.READ:
+            entry.status = ReadingStatus.RE_READING
+            entry.re_read_count += 1
+            entry.finished_reading_at = None
+            entry.started_reading_at = now
+        elif current_page > 0 and entry.started_reading_at is None:
+            entry.started_reading_at = now
+            if entry.status == ReadingStatus.WANT_TO_READ:
+                entry.status = ReadingStatus.READING
+
+        entry.current_page = current_page
         db.commit()
         return self._get_entry_response(db, user.id, entry.id)
 
@@ -167,6 +239,8 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
         current_page=entry.current_page,
         re_read_count=entry.re_read_count,
         added_at=entry.added_at,
+        started_reading_at=entry.started_reading_at,
+        finished_reading_at=entry.finished_reading_at,
         book=BookResponse(
             id=book.id,
             open_library_id=(

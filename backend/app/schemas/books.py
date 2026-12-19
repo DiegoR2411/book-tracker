@@ -50,6 +50,8 @@ class LibraryEntryResponse(BaseModel):
     current_page: int
     re_read_count: int
     added_at: datetime
+    started_reading_at: datetime | None
+    finished_reading_at: datetime | None
     book: BookResponse
 
 
@@ -57,3 +59,9 @@ class UpdateReadingStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: ReadingStatus
+
+
+class UpdateReadingProgressRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_page: int = Field(ge=0, le=1_000_000)

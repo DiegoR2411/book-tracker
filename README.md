@@ -71,20 +71,37 @@ Current progress:
 - Existing business endpoints are not protected by JWT yet
 - Initial API endpoints available
 
-## Local development with PostgreSQL
+## Project structure
 
-The database runs in Docker, while the API can run directly on Ubuntu.
+```text
+backend/   FastAPI application, dependencies, and Alembic migrations
+frontend/  Placeholder for the future frontend application
+compose.yaml
+.env       Local configuration (not committed)
+```
 
-1. Copy `.env.example` to `.env` and set a private `DB_PASSWORD` and `SECRET_KEY`.
-2. Create a virtual environment and install dependencies:
-   `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`.
-3. Start PostgreSQL: `docker compose up -d db`.
-4. Apply migrations: `.venv/bin/alembic upgrade head`.
-5. Start the API: `.venv/bin/uvicorn app.main:app --reload`.
+## Run locally with Docker
 
-The example environment uses `DB_HOST=localhost` for an API running on the host.
-If you later run the API in Docker Compose as well, use the PostgreSQL service
-name (`db`) for `DB_HOST`.
+Docker Compose starts PostgreSQL and the API together. The API waits for the
+database to become healthy, applies pending migrations, and then starts FastAPI.
+
+The root `.env` file is already present in this checkout and is ignored by Git.
+Keep your existing values; do not commit this file. For a fresh clone, create it
+once with `cp .env.example .env` and replace the example database password and
+secret key before starting the services.
+
+From the repository root, run:
+
+```bash
+docker compose up --build
+```
+
+The API is available at `http://localhost:8000`. FastAPI provides interactive
+API documentation (Swagger UI) at `http://localhost:8000/docs`.
+
+To run in the background, use `docker compose up --build -d`; view API logs with
+`docker compose logs -f api`. Stop the services with `docker compose down`.
+PostgreSQL data persists in a Docker volume when the services are stopped.
 
 Changing the application connection does not copy data from an existing MySQL
 database. Existing records must be migrated separately before switching over.

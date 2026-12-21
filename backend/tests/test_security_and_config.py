@@ -1,3 +1,4 @@
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -78,6 +79,66 @@ class ProductionConfigValidationTests(unittest.TestCase):
             ),
         )
         self.assertEqual(dev.app_env, "development")
+
+    def test_database_url_normalizes_driver_and_preserves_sslmode(self):
+        cfg = Settings(
+            _env_file=None,
+            app_env="production",
+            database_url="postgres://reader:very-strong-password-42@ep-demo.neon.tech/neondb?sslmode=require",
+            secret_key="a" * 40,
+        )
+        url = cfg.build_database_url()
+        self.assertEqual(url.drivername, "postgresql+psycopg")
+        self.assertEqual(url.host, "ep-demo.neon.tech")
+        self.assertEqual(url.query.get("sslmode"), "require")
+
+        with self.assertRaises(ValidationError):
+            Settings(
+                _env_file=None,
+                app_env="production",
+                database_url="postgresql://reader:password@ep-demo.neon.tech/neondb",
+                secret_key="a" * 40,
+            )
+
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValidationError):
+                Settings(
+                    _env_file=None,
+                    app_env="development",
+                    secret_key="test",
+                )
+
+    def test_resend_email_provider_sends_https_request(self):
+        from app.integrations.email import send_password_reset_email
+
+        class _DummyResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return b'{"id":"email_123"}'
+
+        captured = {}
+
+        def _fake_urlopen(request, timeout=10):
+            captured["url"] = request.full_url
+            captured["auth"] = request.headers.get("Authorization")
+            captured["body"] = request.data.decode("utf-8")
+            return _DummyResponse()
+
+        with (
+            patch("app.integrations.email.settings.resend_api_key", "re_test_key"),
+            patch("app.integrations.email.settings.smtp_from_email", "no-reply@booktracker.app"),
+            patch("app.integrations.email.urlopen", side_effect=_fake_urlopen),
+        ):
+            send_password_reset_email("reader@example.com", "reset-token-abc")
+
+        self.assertEqual(captured["url"], "https://api.resend.com/emails")
+        self.assertEqual(captured["auth"], "Bearer re_test_key")
+        self.assertIn("reset-token-abc", captured["body"])
 
 
 class RateLimiterTests(unittest.TestCase):

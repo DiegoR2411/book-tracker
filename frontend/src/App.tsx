@@ -137,14 +137,14 @@ function App() {
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [recommendationsBasedOn, setRecommendationsBasedOn] = useState<string[]>([])
   const [recommendationsLoading, setRecommendationsLoading] = useState(() =>
-    Boolean(localStorage.getItem('book-tracker-token')),
+    Boolean(localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)),
   )
   const [recommendationsError, setRecommendationsError] = useState('')
   const [communityOverview, setCommunityOverview] = useState<CommunityOverview | null>(
     null,
   )
   const [communityLoading, setCommunityLoading] = useState(() =>
-    Boolean(localStorage.getItem('book-tracker-token')),
+    Boolean(localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)),
   )
   const [communityError, setCommunityError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -157,14 +157,45 @@ function App() {
   }, [theme])
 
   useEffect(() => {
-    const controller = new AbortController()
-    checkApiHealth(controller.signal)
-      .then((healthy) => setApiStatus(healthy ? 'online' : 'offline'))
-      .catch(() => {
-        if (!controller.signal.aborted) setApiStatus('offline')
-      })
+    let active = true
+    let retryTimer: number | undefined
+    let attempts = 0
+    const MAX_WAKE_ATTEMPTS = 15
 
-    return () => controller.abort()
+    async function probeHealth() {
+      const controller = new AbortController()
+      const timeoutId = window.setTimeout(() => controller.abort(), 6000)
+      try {
+        const healthy = await checkApiHealth(controller.signal)
+        if (!active) return
+        if (healthy) {
+          setApiStatus('online')
+          return
+        }
+      } catch {
+        // Free-tier backends may cold-start; retry before marking offline.
+      } finally {
+        window.clearTimeout(timeoutId)
+      }
+
+      if (!active) return
+      attempts += 1
+      if (attempts >= MAX_WAKE_ATTEMPTS) {
+        setApiStatus('offline')
+        return
+      }
+      setApiStatus('checking')
+      retryTimer = window.setTimeout(() => {
+        void probeHealth()
+      }, 4000)
+    }
+
+    void probeHealth()
+
+    return () => {
+      active = false
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    }
   }, [])
 
   useEffect(() => {
@@ -938,6 +969,7 @@ function App() {
                 onQuickProgress={handleQuickProgress}
                 onUpdateStatus={updateStatus}
                 onOpenProfile={() => setProfileTarget({ mode: 'me' })}
+                onConfigureGoal={() => setProfileTarget({ mode: 'me', focusGoal: true })}
                 onNavigateTab={setActiveTab}
                 onPreviewBook={(book) => setPreviewBook(book)}
                 onAddBook={(book) => setPendingAddBook(book)}
@@ -1117,7 +1149,7 @@ function App() {
         <ProfileModal
           key={
             profileTarget.mode === 'me'
-              ? 'profile:me'
+              ? `profile:me:${profileTarget.focusGoal ? 'goal' : 'view'}`
               : `profile:public:${profileTarget.username}`
           }
           target={profileTarget}

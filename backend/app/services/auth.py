@@ -127,7 +127,9 @@ class AuthService:
 
         dev_token = (
             raw_token
-            if settings.app_env == "development" and not settings.smtp_host
+            if settings.app_env == "development"
+            and not settings.smtp_host
+            and not settings.resend_api_key
             else None
         )
         return ForgotPasswordResponse(

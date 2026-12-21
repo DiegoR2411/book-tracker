@@ -83,4 +83,43 @@ describe('Header', () => {
     await user.click(screen.getByRole('button', { name: 'Explorar' }))
     expect(onNavigatePage).toHaveBeenCalledWith('community')
   })
+
+  it('hides server status when online and displays it when waking up or offline', () => {
+    const { rerender } = render(
+      <Header
+        apiStatus="online"
+        theme="light"
+        user={null}
+        onToggleTheme={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    rerender(
+      <Header
+        apiStatus="checking"
+        theme="light"
+        user={null}
+        onToggleTheme={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Despertando servidor...')
+
+    rerender(
+      <Header
+        apiStatus="offline"
+        theme="light"
+        user={null}
+        onToggleTheme={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Sin conexión')
+  })
 })

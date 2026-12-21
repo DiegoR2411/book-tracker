@@ -3354,6 +3354,24 @@
   height: 9px;
 }
 
+.goal-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.goal-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.goal-edit-actions > .panel-actions:only-child {
+  margin-left: auto;
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));

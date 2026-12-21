@@ -4,12 +4,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from app.database.session import Base, database_url
-from app.models import author  # noqa: F401
-from app.models import book  # noqa: F401
-from app.models import book_author  # noqa: F401
-from app.models import library  # noqa: F401
-from app.models import review  # noqa: F401
-from app.models import user  # noqa: F401
+import app.models  # noqa: F401
 
 config = context.config
 

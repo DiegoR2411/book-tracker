@@ -185,6 +185,7 @@ describe('HomeSection', () => {
   it('shows empty reading CTA and goal setup prompt when user has no active books or goal', async () => {
     const user = userEvent.setup()
     const onOpenProfile = vi.fn()
+    const onConfigureGoal = vi.fn()
     const onNavigateTab = vi.fn()
 
     render(
@@ -201,6 +202,7 @@ describe('HomeSection', () => {
         onQuickProgress={vi.fn().mockResolvedValue(undefined)}
         onUpdateStatus={vi.fn()}
         onOpenProfile={onOpenProfile}
+        onConfigureGoal={onConfigureGoal}
         onNavigateTab={onNavigateTab}
         onPreviewBook={vi.fn()}
         onAddBook={vi.fn()}
@@ -210,6 +212,10 @@ describe('HomeSection', () => {
     expect(screen.getByText(/No estás leyendo ningún libro/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Configurar meta' }))
+    expect(onConfigureGoal).toHaveBeenCalledTimes(1)
+    expect(onOpenProfile).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Mi perfil' }))
     expect(onOpenProfile).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Descubrir libros' }))

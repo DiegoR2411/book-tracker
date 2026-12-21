@@ -48,12 +48,11 @@ describe('i18n', () => {
       </I18nProvider>,
     )
 
-    expect(screen.getByText('API conectada')).toBeInTheDocument()
+    expect(screen.getByText('Modo oscuro')).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('es')
 
     await user.click(screen.getByRole('button', { name: /Cambiar idioma a inglés/i }))
 
-    expect(screen.getByText('API online')).toBeInTheDocument()
     expect(screen.getByText('Dark mode')).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem('book-tracker-lang')).toBe('en')

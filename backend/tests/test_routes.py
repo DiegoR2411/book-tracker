@@ -34,6 +34,7 @@ class RouteContractTests(unittest.TestCase):
             ("PATCH", "/library/{entry_id}"),
             ("PATCH", "/library/{entry_id}/progress"),
             ("PATCH", "/library/{entry_id}/dates"),
+            ("POST", "/library/{entry_id}/enrich"),
             ("DELETE", "/library/{entry_id}"),
             ("GET", "/recommendations"),
             ("GET", "/books/{book_id}/reviews"),
@@ -131,14 +132,27 @@ class RouteContractTests(unittest.TestCase):
                 db.add_all([entry, review])
                 db.commit()
 
-                with patch(
-                    "app.routers.books.get_work_details",
-                    return_value=WorkDetails(
-                        description="Bilbo embarks on a quest.",
-                        subjects=["Fantasy"],
+                from app.services.library import LibraryService
+
+                with (
+                    patch(
+                        "app.routers.books.get_work_details",
+                        return_value=WorkDetails(
+                            description="Bilbo embarks on a quest.",
+                            subjects=["Fantasy"],
+                        ),
+                    ),
+                    patch(
+                        "app.routers.books.fetch_google_book_metadata",
+                        return_value=None,
                     ),
                 ):
-                    preview = get_catalog_book_preview("OL27482W", db, user)
+                    preview = get_catalog_book_preview(
+                        "OL27482W",
+                        db,
+                        user,
+                        LibraryService(),
+                    )
 
                 self.assertEqual(preview.description, "Bilbo embarks on a quest.")
                 self.assertEqual(preview.subjects, ["Fantasy"])

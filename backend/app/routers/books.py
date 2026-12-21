@@ -6,16 +6,10 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
-from app.exceptions.books import (
-    BookCatalogTimeoutError,
-    BookCatalogUnavailableError,
-    CatalogBookNotFoundError,
-)
-from app.integrations.open_library import (
-    get_book_with_details,
-    get_work_details,
-    search_books,
-)
+from app.dependencies.library import get_library_service
+from app.integrations.book_enrichment import get_enriched_open_library_book
+from app.integrations.google_books import fetch_google_book_metadata
+from app.integrations.open_library import get_work_details, search_books
 from app.models.book import Book
 from app.models.book_author import BookAuthor
 from app.models.library import Library
@@ -23,6 +17,7 @@ from app.models.review import Review
 from app.models.user import User
 from app.schemas.books import BookPreviewResponse, BookSearchResponse
 from app.schemas.reviews import ReviewResponse
+from app.services.library import LibraryService
 
 router = APIRouter(prefix="/books", tags=["books"])
 
@@ -48,6 +43,7 @@ def get_catalog_book_preview(
     open_library_id: Annotated[str, Path(pattern=r"^OL[0-9]+W$", max_length=20)],
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
 ) -> BookPreviewResponse:
     api_id = f"openlibrary:{open_library_id}"
     local_book = db.scalar(
@@ -59,22 +55,22 @@ def get_catalog_book_preview(
         .where(Book.api_id == api_id)
     )
 
-    subjects: list[str] = []
     if local_book is not None:
-        description = local_book.description
-        try:
-            work_details = get_work_details(open_library_id)
-            subjects = work_details.subjects
-            if description is None and work_details.description is not None:
-                local_book.description = work_details.description
-                description = work_details.description
-                db.commit()
-        except (
-            BookCatalogTimeoutError,
-            BookCatalogUnavailableError,
-            CatalogBookNotFoundError,
-        ):
-            pass
+        subjects = library_service.enrich_catalog_book(
+            db,
+            local_book,
+            fetch_work_details=get_work_details,
+            fetch_fallback=fetch_google_book_metadata,
+        )
+        local_book = db.scalar(
+            select(Book)
+            .options(
+                selectinload(Book.book_authors).joinedload(BookAuthor.author),
+                selectinload(Book.reviews).joinedload(Review.user),
+            )
+            .where(Book.id == local_book.id)
+        )
+        assert local_book is not None
 
         entry = db.scalar(
             select(Library).where(
@@ -109,7 +105,7 @@ def get_catalog_book_preview(
             author_names=[
                 book_author.author.name for book_author in local_book.book_authors
             ],
-            description=description,
+            description=local_book.description,
             subjects=subjects,
             publication_year=local_book.publication_year,
             cover_url=local_book.cover_url,
@@ -124,7 +120,7 @@ def get_catalog_book_preview(
             reviews=reviews,
         )
 
-    remote_book, subjects = get_book_with_details(open_library_id)
+    remote_book, subjects = get_enriched_open_library_book(open_library_id)
     return BookPreviewResponse(
         open_library_id=remote_book.open_library_id,
         title=remote_book.title,

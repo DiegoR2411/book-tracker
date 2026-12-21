@@ -7,7 +7,7 @@ from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
 from app.enums.reading_status import ReadingStatus
-from app.integrations.open_library import get_book_with_details
+from app.integrations.book_enrichment import get_enriched_open_library_book
 from app.models.user import User
 from app.schemas.library import (
     AddLibraryBookRequest,
@@ -65,7 +65,7 @@ def add_book_to_library(
         db,
         current_user,
         request.open_library_id,
-        lambda open_library_id: get_book_with_details(open_library_id)[0],
+        lambda open_library_id: get_enriched_open_library_book(open_library_id)[0],
     )
 
 
@@ -105,6 +105,16 @@ def update_library_dates(
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryEntryResponse:
     return library_service.update_dates(db, current_user, entry_id, request)
+
+
+@router.post("/{entry_id}/enrich", response_model=LibraryBookDetailResponse)
+def enrich_library_book(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryBookDetailResponse:
+    return library_service.enrich_entry(db, current_user, entry_id)
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

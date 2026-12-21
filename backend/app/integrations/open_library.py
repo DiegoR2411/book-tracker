@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import re
 from urllib.error import HTTPError, URLError
@@ -14,15 +14,18 @@ from app.schemas.books import OpenLibraryBook
 
 SEARCH_URL = "https://openlibrary.org/search.json"
 WORK_URL_TEMPLATE = "https://openlibrary.org/works/{open_library_id}.json"
+AUTHOR_URL_TEMPLATE = "https://openlibrary.org/authors/{author_id}.json"
 SEARCH_FIELDS = (
     "key,title,author_name,first_publish_year,cover_i,isbn,language,"
     "number_of_pages_median"
 )
 WORK_ID_PATTERN = re.compile(r"^/works/(OL[0-9]+W)$")
+AUTHOR_ID_PATTERN = re.compile(r"^/authors/(OL[0-9]+A)$")
 REQUEST_TIMEOUT_SECONDS = 5
 MAX_RESPONSE_BYTES = 1_000_000
 MAX_DESCRIPTION_CHARS = 5000
 MAX_SUBJECTS = 8
+MAX_RESOLVED_AUTHORS = 5
 USER_AGENT = "BookTracker/0.1 (https://github.com/DiegoR2411/book-tracker)"
 
 
@@ -30,6 +33,7 @@ USER_AGENT = "BookTracker/0.1 (https://github.com/DiegoR2411/book-tracker)"
 class WorkDetails:
     description: str | None
     subjects: list[str]
+    author_names: list[str] = field(default_factory=list)
 
 
 def _fetch_json(url: str) -> dict:
@@ -83,26 +87,81 @@ def get_book(open_library_id: str) -> OpenLibraryBook:
     return books[0]
 
 
-def get_work_details(open_library_id: str) -> WorkDetails:
+def get_work_details(
+    open_library_id: str,
+    resolve_authors: bool = False,
+) -> WorkDetails:
     url = WORK_URL_TEMPLATE.format(open_library_id=open_library_id)
     payload = _fetch_json(url)
+    author_names = (
+        _resolve_work_authors(payload.get("authors")) if resolve_authors else []
+    )
     return WorkDetails(
         description=_parse_description(payload.get("description")),
         subjects=_parse_subjects(payload.get("subjects")),
+        author_names=author_names,
     )
 
 
 def get_book_with_details(open_library_id: str) -> tuple[OpenLibraryBook, list[str]]:
     book = get_book(open_library_id)
     try:
-        details = get_work_details(open_library_id)
+        details = get_work_details(
+            open_library_id,
+            resolve_authors=not book.author_names,
+        )
     except (BookCatalogTimeoutError, BookCatalogUnavailableError, CatalogBookNotFoundError):
         return book, []
 
-    if details.description is None:
+    updates: dict[str, object] = {}
+    if details.description is not None:
+        updates["description"] = details.description
+    if not book.author_names and details.author_names:
+        updates["author_names"] = details.author_names
+
+    if not updates:
         return book, details.subjects
 
-    return book.model_copy(update={"description": details.description}), details.subjects
+    return book.model_copy(update=updates), details.subjects
+
+
+def _resolve_work_authors(raw_authors: object) -> list[str]:
+    if not isinstance(raw_authors, list):
+        return []
+
+    names: list[str] = []
+    seen: set[str] = set()
+    for entry in raw_authors:
+        if len(names) >= MAX_RESOLVED_AUTHORS:
+            break
+        if not isinstance(entry, dict):
+            continue
+        author_ref = entry.get("author")
+        if not isinstance(author_ref, dict):
+            continue
+        author_key = author_ref.get("key")
+        if not isinstance(author_key, str):
+            continue
+        match = AUTHOR_ID_PATTERN.fullmatch(author_key)
+        if match is None:
+            continue
+        try:
+            author_payload = _fetch_json(
+                AUTHOR_URL_TEMPLATE.format(author_id=match.group(1))
+            )
+        except (
+            BookCatalogTimeoutError,
+            BookCatalogUnavailableError,
+            CatalogBookNotFoundError,
+        ):
+            continue
+        raw_name = author_payload.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            cleaned = raw_name.strip()[:255]
+            if cleaned.lower() not in seen:
+                seen.add(cleaned.lower())
+                names.append(cleaned)
+    return names
 
 
 def _parse_description(raw: object) -> str | None:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
-  getCatalogBookPreview,
+  enrichLibraryEntry,
   getLibraryEntryDetail,
   removeLibraryEntry,
   updateLibraryDates,
@@ -230,29 +230,25 @@ export function BookDetailModal({
     }
   }
 
-  async function handleFetchSynopsis() {
-    if (!detail?.book.open_library_id) return
+  async function handleEnrichBook() {
+    if (!detail) return
     setLoadingSynopsis(true)
     setError('')
     setNotice('')
     try {
-      const preview = await getCatalogBookPreview(detail.book.open_library_id, token)
-      if (!preview.description) {
-        setNotice('Open Library no tiene una sinopsis disponible para esta obra.')
-        return
+      const enriched = await enrichLibraryEntry(detail.id, token)
+      setDetail(enriched)
+      syncEntryFields(enriched)
+      onEntryUpdated(enriched)
+      const stillMissingAuthor = enriched.book.author_names.length === 0
+      const stillMissingSynopsis = !enriched.book.description
+      if (stillMissingAuthor && stillMissingSynopsis) {
+        setNotice('No se encontraron datos adicionales en Open Library ni Google Books.')
+      } else {
+        setNotice('Información del libro completada y guardada.')
       }
-      const nextDetail: LibraryBookDetail = {
-        ...detail,
-        book: {
-          ...detail.book,
-          description: preview.description,
-        },
-      }
-      setDetail(nextDetail)
-      onEntryUpdated(nextDetail)
-      setNotice('Sinopsis cargada y guardada.')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo cargar la sinopsis')
+      setError(cause instanceof Error ? cause.message : 'No se pudo completar la información')
     } finally {
       setLoadingSynopsis(false)
     }
@@ -343,6 +339,15 @@ export function BookDetailModal({
     detail && totalPages && totalPages > 0
       ? Math.min(100, Math.round((detail.current_page / totalPages) * 100))
       : null
+  const hasMissingMetadata = Boolean(
+    detail &&
+      (detail.book.author_names.length === 0 ||
+        !detail.book.description ||
+        detail.book.total_pages === null ||
+        detail.book.cover_url === null ||
+        detail.book.isbn === null ||
+        detail.book.publication_year === null),
+  )
 
   return (
     <div
@@ -447,6 +452,17 @@ export function BookDetailModal({
                     </select>
                   </label>
 
+                  {hasMissingMetadata && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={saving || loadingSynopsis}
+                      onClick={handleEnrichBook}
+                    >
+                      {loadingSynopsis ? 'Completando...' : '↻ Completar datos'}
+                    </button>
+                  )}
+
                   {confirmRemove ? (
                     <div className="detail-confirm-remove">
                       <span>¿Quitar de tu biblioteca?</span>
@@ -482,14 +498,14 @@ export function BookDetailModal({
             <section className="synopsis-section">
               <div className="synopsis-header">
                 <h3>Sinopsis</h3>
-                {!detail.book.description && detail.book.open_library_id && (
+                {!detail.book.description && (
                   <button
                     type="button"
                     className="text-button"
                     disabled={loadingSynopsis}
-                    onClick={handleFetchSynopsis}
+                    onClick={handleEnrichBook}
                   >
-                    {loadingSynopsis ? 'Cargando...' : 'Cargar desde Open Library'}
+                    {loadingSynopsis ? 'Buscando...' : 'Completar datos'}
                   </button>
                 )}
               </div>

@@ -5,13 +5,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.enums.reading_status import ReadingStatus
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
+    BookCatalogTimeoutError,
+    BookCatalogUnavailableError,
+    CatalogBookNotFoundError,
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
 )
-from app.enums.reading_status import ReadingStatus
+from app.integrations.book_enrichment import GoogleMetadataFetcher, needs_enrichment
+from app.integrations.google_books import fetch_google_book_metadata
+from app.integrations.open_library import WorkDetails, get_work_details
 from app.models.author import Author
 from app.models.book import Book
 from app.models.book_author import BookAuthor
@@ -299,6 +305,100 @@ class LibraryService:
 
         db.delete(entry)
         db.commit()
+
+    def enrich_entry(
+        self,
+        db: Session,
+        user: User,
+        entry_id: int,
+        fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
+        fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
+    ) -> LibraryBookDetailResponse:
+        entry = self._get_entry(db, user.id, entry_id)
+        if entry is None:
+            raise LibraryEntryNotFoundError
+
+        self.enrich_catalog_book(
+            db,
+            entry.book,
+            fetch_work_details=fetch_work_details,
+            fetch_fallback=fetch_fallback,
+        )
+        return self.get_entry_detail(db, user, entry_id)
+
+    def enrich_catalog_book(
+        self,
+        db: Session,
+        book: Book,
+        fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
+        fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
+    ) -> list[str]:
+        author_names = [link.author.name for link in book.book_authors]
+        subjects: list[str] = []
+        changed = False
+
+        open_library_id = (
+            book.api_id.removeprefix("openlibrary:")
+            if book.api_id and book.api_id.startswith("openlibrary:")
+            else None
+        )
+        if open_library_id is not None:
+            try:
+                details = fetch_work_details(open_library_id, not author_names)
+                subjects = list(details.subjects)
+                if not book.description and details.description:
+                    book.description = details.description
+                    changed = True
+                if not author_names and details.author_names:
+                    self._add_authors(db, book, details.author_names)
+                    author_names = list(details.author_names)
+                    changed = True
+            except (
+                BookCatalogTimeoutError,
+                BookCatalogUnavailableError,
+                CatalogBookNotFoundError,
+            ):
+                pass
+
+        if needs_enrichment(
+            author_names=author_names,
+            description=book.description,
+            publication_year=book.publication_year,
+            cover_url=book.cover_url,
+            isbn=book.isbn,
+            total_pages=book.total_pages,
+        ):
+            fallback = fetch_fallback(book.title, author_names or None, book.isbn)
+            if fallback is not None:
+                if not author_names and fallback.author_names:
+                    self._add_authors(db, book, fallback.author_names)
+                    changed = True
+                if not book.description and fallback.description:
+                    book.description = fallback.description
+                    changed = True
+                if book.publication_year is None and fallback.publication_year is not None:
+                    book.publication_year = fallback.publication_year
+                    changed = True
+                if book.cover_url is None and fallback.cover_url is not None:
+                    book.cover_url = fallback.cover_url
+                    changed = True
+                if book.isbn is None and fallback.isbn is not None:
+                    book.isbn = fallback.isbn
+                    changed = True
+                if book.language is None and fallback.language is not None:
+                    book.language = fallback.language
+                    changed = True
+                if book.total_pages is None and fallback.total_pages is not None:
+                    book.total_pages = fallback.total_pages
+                    changed = True
+                if not subjects and fallback.subjects:
+                    subjects = list(fallback.subjects)
+
+        if changed:
+            db.commit()
+            db.refresh(book)
+
+        return subjects
 
     def _add_authors(
         self,

@@ -66,22 +66,13 @@ class RecommendationService:
 
         owned_ids: set[str] = set()
         owned_titles: set[str] = set()
-        disliked_authors: set[str] = set()
 
         for entry in entries:
             if entry.book.api_id and entry.book.api_id.startswith("openlibrary:"):
                 owned_ids.add(entry.book.api_id.removeprefix("openlibrary:"))
             owned_titles.add(entry.book.title.strip().lower())
-            if entry.status == ReadingStatus.DROPPED:
-                for link in entry.book.book_authors:
-                    disliked_authors.add(link.author.name.strip().lower())
 
-        for review in reviews:
-            if review.rating is not None and review.rating <= 2:
-                for link in review.book.book_authors:
-                    disliked_authors.add(link.author.name.strip().lower())
-
-        seeds = self._build_seeds(user, entries, reviews, disliked_authors)
+        seeds = self._build_seeds(user, entries, reviews)
 
         buckets: list[list[RecommendationItem]] = []
         used_labels: list[str] = []
@@ -127,7 +118,6 @@ class RecommendationService:
         user: User,
         entries: list[Library],
         reviews: list[Review],
-        disliked_authors: set[str],
     ) -> list[_RecommendationSeed]:
         seeds: list[_RecommendationSeed] = []
         seen_authors: set[str] = set()
@@ -139,7 +129,7 @@ class RecommendationService:
             for link in review.book.book_authors:
                 name = link.author.name.strip()
                 key = name.lower()
-                if not name or key in seen_authors or key in disliked_authors:
+                if not name or key in seen_authors:
                     continue
                 seen_authors.add(key)
                 seeds.append(
@@ -174,7 +164,7 @@ class RecommendationService:
             for link in entry.book.book_authors:
                 name = link.author.name.strip()
                 key = name.lower()
-                if not name or key in seen_authors or key in disliked_authors:
+                if not name or key in seen_authors:
                     continue
                 seen_authors.add(key)
                 seeds.append(

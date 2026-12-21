@@ -103,6 +103,19 @@ export function updateLibraryDates(
   )
 }
 
+export function enrichLibraryEntry(
+  entryId: number,
+  token: string,
+): Promise<LibraryBookDetail> {
+  return apiRequest<LibraryBookDetail>(
+    `/library/${entryId}/enrich`,
+    {
+      method: 'POST',
+    },
+    token,
+  )
+}
+
 export function removeLibraryEntry(entryId: number, token: string): Promise<void> {
   return apiRequest<void>(
     `/library/${entryId}`,

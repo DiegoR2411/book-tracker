@@ -122,21 +122,73 @@ class RecommendationServiceTests(unittest.TestCase):
         self.assertEqual(response.recommendations[0].source, "rated_author")
         self.assertEqual(response.recommendations[1].source, "favorite_genre")
 
-    def test_excludes_authors_from_dropped_or_low_rated_books(self):
+    def test_dropped_or_low_rated_book_does_not_blacklist_author(self):
+        self.user.favorite_genre = None
+        self.db.commit()
+        author = Author(name="Stephen King")
+        book_bad = Book(
+            api_id="openlibrary:OL10W",
+            source="openlibrary",
+            title="Weak Novel",
+        )
+        book_great = Book(
+            api_id="openlibrary:OL11W",
+            source="openlibrary",
+            title="The Shining",
+        )
+        self.db.add_all([author, book_bad, book_great])
+        self.db.flush()
+        self.db.add_all(
+            [
+                BookAuthor(book_id=book_bad.id, author_id=author.id),
+                BookAuthor(book_id=book_great.id, author_id=author.id),
+                Library(
+                    user_id=self.user.id,
+                    book_id=book_bad.id,
+                    status=ReadingStatus.DROPPED,
+                ),
+                Library(
+                    user_id=self.user.id,
+                    book_id=book_great.id,
+                    status=ReadingStatus.FINISHED,
+                ),
+                Review(user_id=self.user.id, book_id=book_bad.id, rating=2),
+                Review(user_id=self.user.id, book_id=book_great.id, rating=5),
+            ]
+        )
+        self.db.commit()
+
+        queries: list[str] = []
+
+        def fake_search(query: str, _limit: int) -> list[OpenLibraryBook]:
+            queries.append(query)
+            return [
+                OpenLibraryBook(
+                    open_library_id="OL99W",
+                    title="Misery",
+                    author_names=["Stephen King"],
+                )
+            ]
+
+        response = self.service.get_recommendations(
+            self.db,
+            self.user,
+            limit=3,
+            search_fn=fake_search,
+        )
+
+        self.assertEqual(queries, ['author:"Stephen King"'])
+        self.assertEqual(response.recommendations[0].source, "rated_author")
+        self.assertEqual(response.recommendations[0].book.title, "Misery")
+
+    def test_falls_back_to_popular_when_user_only_has_dropped_books(self):
         self.user.favorite_genre = None
         self.db.commit()
         self._add_book_to_library(
             "OL10W",
             "Dropped Book",
-            "Disliked Author",
+            "Some Author",
             ReadingStatus.DROPPED,
-        )
-        self._add_book_to_library(
-            "OL11W",
-            "Bad Book",
-            "Low Rated Author",
-            ReadingStatus.FINISHED,
-            rating=2,
         )
 
         queries: list[str] = []

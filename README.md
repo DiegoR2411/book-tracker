@@ -152,7 +152,11 @@ Authenticated library endpoints:
 
 - `GET /books/{open_library_id}` returns a preview of an Open Library work
   (including its synopsis, subjects, metadata, and any existing reviews in
-  Book Tracker) before adding it to your library.
+  Book Tracker) before adding it to your library, enriching missing fields via
+  Google Books when needed.
+- `POST /library/{entry_id}/enrich` completes missing metadata (authors,
+  synopsis, cover, pages, ISBN, publication year) on an existing library book
+  using Open Library and Google Books fallback.
 - `GET /recommendations` returns personalized Open Library book recommendations
   (supports optional `limit` query parameter) based on your highly rated
   authors, favorite genre, and active library, excluding books you already own.

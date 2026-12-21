@@ -4,3 +4,9 @@ __pycache__/
 venv/
 .pytest_cache/
 .ruff_cache/
+.env
+.env.*
+.git/
+.gitignore
+README.md
+Dockerfile

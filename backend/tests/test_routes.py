@@ -1,6 +1,12 @@
 import unittest
+from unittest.mock import MagicMock
 
-from app.main import app
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app.main import app, health
 
 
 class RouteContractTests(unittest.TestCase):
@@ -14,6 +20,7 @@ class RouteContractTests(unittest.TestCase):
         }
 
         expected_routes = {
+            ("GET", "/health"),
             ("POST", "/users"),
             ("GET", "/users/me"),
             ("POST", "/auth/login"),
@@ -38,6 +45,23 @@ class RouteContractTests(unittest.TestCase):
         self.assertNotIn("/users/", openapi_paths)
         self.assertNotIn("/library/", openapi_paths)
         self.assertNotIn("/books/{book_id}/reviews/", openapi_paths)
+
+    def test_health_endpoint_reports_ok_when_database_is_reachable(self):
+        engine = create_engine("sqlite://")
+        try:
+            with Session(engine) as db:
+                self.assertEqual(health(db), {"status": "ok"})
+        finally:
+            engine.dispose()
+
+    def test_health_endpoint_returns_503_when_database_is_unreachable(self):
+        db = MagicMock(spec=Session)
+        db.execute.side_effect = OperationalError("SELECT 1", {}, Exception("down"))
+
+        with self.assertRaises(HTTPException) as context:
+            health(db)
+
+        self.assertEqual(context.exception.status_code, 503)
 
 
 if __name__ == "__main__":

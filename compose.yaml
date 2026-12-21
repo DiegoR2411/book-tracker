@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-book_tracker}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
@@ -17,9 +18,31 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    build:
+      context: ./backend
+      target: dev
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - alembic
+      - upgrade
+      - head
+    restart: "no"
+
   api:
     build:
       context: ./backend
+      target: dev
+    restart: unless-stopped
     env_file:
       - .env
     environment:
@@ -27,20 +50,38 @@ services:
       DB_PORT: 5432
       CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173"]'
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     command:
-      - sh
-      - -c
-      - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
 
   frontend:
     build:
       context: ./frontend
+      target: dev
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
     volumes:
@@ -51,7 +92,8 @@ services:
       VITE_API_PROXY_TARGET: http://api:8000
       CHOKIDAR_USEPOLLING: "true"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     command:
       - sh
       - -c
@@ -80,6 +122,7 @@ services:
       - integration
     build:
       context: ./backend
+      target: dev
     environment:
       DB_USER: integration_test
       DB_PASSWORD: integration_test
@@ -90,6 +133,7 @@ services:
     depends_on:
       integration-db:
         condition: service_healthy
+    restart: "no"
     command:
       - sh
       - -c

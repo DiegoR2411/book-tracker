@@ -81,18 +81,20 @@ Current progress:
 ## Project structure
 
 ```text
-backend/      FastAPI application, dependencies, tests, and Alembic migrations
-frontend/     React, TypeScript, Vite, and Bootstrap 5 frontend application
-compose.yaml  Docker Compose services for PostgreSQL, API, frontend, and integration tests
-.env.example  Template for local environment variables
-.env          Local configuration (not committed)
+backend/           FastAPI application, dependencies, tests, and Alembic migrations
+frontend/          React, TypeScript, Vite, Bootstrap 5, and production NGINX config
+compose.yaml       Development and integration-test Docker Compose services
+compose.prod.yaml  Production-style Docker Compose stack (non-root images, NGINX reverse proxy)
+.env.example       Template for local environment variables
+.env               Local configuration (not committed)
 ```
 
 ## Run locally with Docker
 
-Docker Compose starts PostgreSQL, the API, and the React frontend together. The
-API waits for the database to become healthy, applies pending migrations, and
-then starts FastAPI.
+Docker Compose starts PostgreSQL, runs Alembic migrations in a dedicated
+`migrate` container, starts FastAPI once migrations succeed, and starts the
+React frontend once `GET /health` reports the API is ready. All application
+containers run as non-root users.
 
 The root `.env` file is already present in this checkout and is ignored by Git.
 Keep your existing values; do not commit this file. For a fresh clone, create it
@@ -118,6 +120,17 @@ it internally on port `5432`.
 To run in the background, use `docker compose up --build -d`; view API logs with
 `docker compose logs -f api`. Stop the services with `docker compose down`.
 PostgreSQL data persists in a Docker volume when the services are stopped.
+
+To build and run the production-style stack (multi-stage `prod` targets with
+unprivileged NGINX serving the built React bundle and proxying `/api` to FastAPI,
+without exposing PostgreSQL or FastAPI directly):
+
+```bash
+docker compose -f compose.prod.yaml up --build -d
+```
+
+The production-style app is available at `http://localhost:8080` (override
+`APP_PORT` in `.env` if needed).
 
 To try the profile endpoint, create a user with `POST /users`, sign in with
 `POST /auth/login`, then call `GET /users/me` with the returned access token as a

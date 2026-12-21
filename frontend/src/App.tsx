@@ -109,7 +109,7 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`${API_BASE_URL}/`, { signal: controller.signal })
+    fetch(`${API_BASE_URL}/health`, { signal: controller.signal })
       .then((response) => setApiStatus(response.ok ? 'online' : 'offline'))
       .catch(() => {
         if (!controller.signal.aborted) setApiStatus('offline')

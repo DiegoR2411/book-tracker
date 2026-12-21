@@ -3,7 +3,7 @@ export type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' 
 export type StatusFilter = 'all' | ReadingStatus | 'rereads'
 export type LibrarySort = 'recent' | 'title' | 'author' | 'progress' | 'rating' | 'year'
 export type LibraryViewMode = 'grid' | 'compact'
-export type WorkspaceTab = 'library' | 'rereads' | 'discover'
+export type WorkspaceTab = 'home' | 'library' | 'rereads' | 'discover'
 export type ApiStatus = 'checking' | 'online' | 'offline'
 export type Theme = 'light' | 'dark'
 

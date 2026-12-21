@@ -17,6 +17,7 @@ import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
 import { BookPreviewModal } from './components/BookPreviewModal'
 import { Header } from './components/Header'
+import { HomeSection } from './components/HomeSection'
 import { LibraryGrid } from './components/LibraryGrid'
 import { ProfileModal } from './components/ProfileModal'
 import type { ProfileTarget } from './components/ProfileModal'
@@ -58,7 +59,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('library')
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
   const [pendingAddBook, setPendingAddBook] = useState<OpenLibraryBook | null>(null)
@@ -310,7 +311,7 @@ function App() {
     setStatusFilter('all')
     setLibraryQuery('')
     setSortBy('recent')
-    setActiveTab('library')
+    setActiveTab('home')
     setError('')
     setNotice('')
   }
@@ -497,6 +498,20 @@ function App() {
             <button
               type="button"
               role="tab"
+              id="tab-home"
+              aria-selected={activeTab === 'home'}
+              aria-controls="panel-home"
+              className={`section-tab ${activeTab === 'home' ? 'active' : ''}`}
+              onClick={() => setActiveTab('home')}
+            >
+              <span>{t('tabs.home')}</span>
+              {counts.reading > 0 && (
+                <span className="section-tab-count">{counts.reading}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
               id="tab-library"
               aria-selected={activeTab === 'library'}
               aria-controls="panel-library"
@@ -535,6 +550,33 @@ function App() {
               )}
             </button>
           </div>
+
+          {activeTab === 'home' && (
+            <div
+              id="panel-home"
+              role="tabpanel"
+              aria-labelledby="tab-home"
+              className="section-tab-panel"
+            >
+              <HomeSection
+                user={user}
+                library={library}
+                counts={counts}
+                totalPagesRead={totalPagesRead}
+                rereadCount={rereadEntries.length}
+                recommendations={recommendations}
+                existingOpenLibraryIds={existingOpenLibraryIds}
+                busy={busy}
+                onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
+                onQuickProgress={handleQuickProgress}
+                onUpdateStatus={updateStatus}
+                onOpenProfile={() => setProfileTarget({ mode: 'me' })}
+                onNavigateTab={setActiveTab}
+                onPreviewBook={(book) => setPreviewBook(book)}
+                onAddBook={(book) => setPendingAddBook(book)}
+              />
+            </div>
+          )}
 
           {activeTab === 'library' && (
             <div

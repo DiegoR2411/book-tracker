@@ -1,5 +1,6 @@
 import type {
   BookPreview,
+  CsvImportSummary,
   LibraryBookDetail,
   LibraryEntry,
   ReadingStatus,
@@ -151,6 +152,25 @@ export function removeLibraryEntry(entryId: number, token: string): Promise<void
     `/library/${entryId}`,
     {
       method: 'DELETE',
+    },
+    token,
+  )
+}
+
+export function importLibraryCsv(
+  payload: {
+    csv_content: string
+    import_shelves: boolean
+    import_reviews: boolean
+    import_notes: boolean
+  },
+  token: string,
+): Promise<CsvImportSummary> {
+  return apiRequest<CsvImportSummary>(
+    '/library/import',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
     token,
   )

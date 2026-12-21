@@ -65,6 +65,7 @@ interface LibraryGridProps {
   onQuickProgress: (entry: LibraryEntry, currentPage: number) => Promise<void>
   onStartReread: (entry: LibraryEntry) => Promise<void>
   onExportCsv: () => void
+  onOpenImportCsv?: () => void
   onSelectEntry: (entry: LibraryEntry) => void
   onRemoveEntry: (entry: LibraryEntry) => Promise<void>
 }
@@ -89,6 +90,7 @@ export function LibraryGrid({
   onQuickProgress,
   onStartReread,
   onExportCsv,
+  onOpenImportCsv,
   onSelectEntry,
   onRemoveEntry,
 }: LibraryGridProps) {
@@ -395,6 +397,16 @@ export function LibraryGrid({
                 <span>{t('library.viewCompact')}</span>
               </button>
             </div>
+            {onOpenImportCsv && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={onOpenImportCsv}
+                title={t('library.importCsvTitle')}
+              >
+                {t('library.importCsv')}
+              </button>
+            )}
             <button
               type="button"
               className="text-button"
@@ -514,6 +526,15 @@ export function LibraryGrid({
           <div className="empty-icon">✳</div>
           <h3>{t('library.emptyTitle')}</h3>
           <p>{t('library.emptyBody')}</p>
+          {onOpenImportCsv && (
+            <button
+              type="button"
+              className="text-button empty-reset-button"
+              onClick={onOpenImportCsv}
+            >
+              {t('library.importCsv')}
+            </button>
+          )}
         </div>
       ) : filteredLibrary.length === 0 ? (
         <div className="empty-library">

@@ -10,6 +10,7 @@ from app.dependencies.library import get_library_service
 from app.enums.reading_status import ReadingStatus
 from app.integrations.book_enrichment import get_enriched_open_library_book
 from app.models.user import User
+from app.schemas.imports import CsvImportRequest, CsvImportSummaryResponse
 from app.schemas.library import (
     AddLibraryBookRequest,
     LibraryBookDetailResponse,
@@ -24,10 +25,24 @@ from app.schemas.shelves import (
     ReadingNoteUpdateRequest,
     UpdateEntryShelvesRequest,
 )
+from app.services.imports import LibraryImportService
 from app.services.library import LibraryService
 from app.services.shelves import ReadingNoteService, ShelfService
 
 router = APIRouter(prefix="/library", tags=["library"])
+
+
+@router.post(
+    "/import",
+    response_model=CsvImportSummaryResponse,
+    dependencies=[Depends(rate_limit("library_import", max_requests=5, window_seconds=60))],
+)
+def import_library_csv(
+    request: CsvImportRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> CsvImportSummaryResponse:
+    return LibraryImportService().import_csv(db, current_user, request)
 
 
 @router.get("/{entry_id}", response_model=LibraryBookDetailResponse)

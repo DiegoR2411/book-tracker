@@ -235,6 +235,22 @@ export interface RecommendationsResponse {
   recommendations: RecommendationItem[]
 }
 
+export interface CsvImportErrorItem {
+  row: number
+  title: string | null
+  reason: string
+}
+
+export interface CsvImportSummary {
+  imported: number
+  skipped_duplicates: number
+  skipped_invalid: number
+  shelves_created: number
+  reviews_imported: number
+  notes_imported: number
+  errors: CsvImportErrorItem[]
+}
+
 export interface CommunityStats {
   total_readers: number
   total_books: number

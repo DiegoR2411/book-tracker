@@ -2727,6 +2727,38 @@
   max-width: 440px;
 }
 
+.import-modal {
+  max-width: 600px;
+}
+
+.import-file-input {
+  padding: 10px !important;
+  cursor: pointer;
+}
+
+.import-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-summary-panel {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--line));
+}
+
+.import-warnings {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--pending-bg);
+  color: var(--pending);
+  font-size: 12px;
+}
+
+.import-warnings ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
 .confirm-modal-title {
   margin: 0;
   font-family: var(--serif);

@@ -21,6 +21,7 @@ import { BookPreviewModal } from './components/BookPreviewModal'
 import { CommunitySection } from './components/CommunitySection'
 import { Header } from './components/Header'
 import { HomeSection } from './components/HomeSection'
+import { ImportCsvModal } from './components/ImportCsvModal'
 import { LibraryGrid } from './components/LibraryGrid'
 import { ProfileModal } from './components/ProfileModal'
 import type { ProfileTarget } from './components/ProfileModal'
@@ -87,6 +88,7 @@ function App() {
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
   const [pendingAddBook, setPendingAddBook] = useState<OpenLibraryBook | null>(null)
+  const [importingCsv, setImportingCsv] = useState(false)
   const [profileTarget, setProfileTarget] = useState<ProfileTarget | null>(null)
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [recommendationsBasedOn, setRecommendationsBasedOn] = useState<string[]>([])
@@ -435,6 +437,7 @@ function App() {
     setSelectedEntryId(null)
     setPreviewBook(null)
     setPendingAddBook(null)
+    setImportingCsv(false)
     setProfileTarget(null)
     setStatusFilter('all')
     setLibraryQuery('')
@@ -811,6 +814,7 @@ function App() {
                 onQuickProgress={handleQuickProgress}
                 onStartReread={handleStartReread}
                 onExportCsv={handleExportCsv}
+                onOpenImportCsv={() => setImportingCsv(true)}
                 onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
                 onRemoveEntry={removeBook}
               />
@@ -913,6 +917,24 @@ function App() {
           onViewUserProfile={(targetUsername) => {
             setSelectedEntryId(null)
             setProfileTarget({ mode: 'public', username: targetUsername })
+          }}
+        />
+      )}
+
+      {importingCsv && token && (
+        <ImportCsvModal
+          token={token}
+          onClose={() => setImportingCsv(false)}
+          onImported={async (summary) => {
+            const [entries, userShelves] = await Promise.all([
+              listLibraryEntries(token),
+              listShelves(token),
+            ])
+            setLibrary(entries)
+            setShelves(userShelves)
+            if (summary.imported > 0) {
+              setNotice(t('import.feedbackNotice', { count: summary.imported }))
+            }
           }}
         />
       )}

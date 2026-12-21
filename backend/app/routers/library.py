@@ -29,7 +29,7 @@ def get_library_book_detail(
     return library_service.get_entry_detail(db, current_user, entry_id)
 
 
-@router.get("/", response_model=list[LibraryEntryResponse])
+@router.get("", response_model=list[LibraryEntryResponse])
 def list_library(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -39,7 +39,7 @@ def list_library(
 
 
 @router.post(
-    "/",
+    "",
     response_model=LibraryEntryResponse,
     status_code=status.HTTP_201_CREATED,
 )

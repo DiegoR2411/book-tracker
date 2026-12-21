@@ -55,7 +55,7 @@ services:
     command:
       - sh
       - -c
-      - npm install --no-audit --no-fund && exec npm run dev -- --host 0.0.0.0
+      - npm ci --no-audit --no-fund && exec npm run dev -- --host 0.0.0.0
 
   integration-db:
     image: postgres:17-alpine

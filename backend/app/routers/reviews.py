@@ -17,7 +17,7 @@ def get_review_service() -> ReviewService:
     return ReviewService()
 
 
-@router.get("/", response_model=list[ReviewResponse])
+@router.get("", response_model=list[ReviewResponse])
 def list_book_reviews(
     book_id: int,
     db: Session = Depends(get_db),
@@ -28,7 +28,7 @@ def list_book_reviews(
 
 
 @router.post(
-    "/",
+    "",
     response_model=ReviewResponse,
     status_code=status.HTTP_201_CREATED,
 )

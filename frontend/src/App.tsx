@@ -124,7 +124,7 @@ function App() {
     let active = true
     Promise.all([
       apiRequest<User>('/users/me', {}, token),
-      apiRequest<LibraryEntry[]>('/library/', {}, token),
+      apiRequest<LibraryEntry[]>('/library', {}, token),
     ])
       .then(([profile, entries]) => {
         if (!active) return
@@ -152,7 +152,7 @@ function App() {
     setNotice('')
     try {
       if (authMode === 'register') {
-        await apiRequest<User>('/users/', {
+        await apiRequest<User>('/users', {
           method: 'POST',
           body: JSON.stringify({ username, email, password }),
         })
@@ -199,14 +199,14 @@ function App() {
     setNotice('')
     try {
       await apiRequest<LibraryEntry>(
-        '/library/',
+        '/library',
         {
           method: 'POST',
           body: JSON.stringify({ open_library_id: book.open_library_id }),
         },
         token,
       )
-      const entries = await apiRequest<LibraryEntry[]>('/library/', {}, token)
+      const entries = await apiRequest<LibraryEntry[]>('/library', {}, token)
       setLibrary(entries)
       setNotice(`"${book.title}" se agregó a tu biblioteca.`)
     } catch (cause) {

@@ -37,6 +37,11 @@ The application allows users to manage their books and build a personalized read
 - Pydantic
 - Uvicorn
 - Alembic
+- React
+- TypeScript
+- Vite
+- Bootstrap 5
+- Docker & Docker Compose
 - Git
 - GitHub
 
@@ -68,17 +73,19 @@ Current progress:
 - JWT login and authenticated-user dependency implemented
 - Authenticated user profile endpoint implemented
 - Open Library search and authenticated personal library endpoints implemented
-- Reading progress and start/completion timestamps implemented
+- Reading progress and start/completion dates implemented
 - Owner-scoped book details and reviews implemented
 - Initial API endpoints available
+- Initial React frontend for authentication, book search, and personal library management implemented
 
 ## Project structure
 
 ```text
-backend/   FastAPI application, dependencies, and Alembic migrations
-frontend/  Placeholder for the future frontend application
-compose.yaml
-.env       Local configuration (not committed)
+backend/      FastAPI application, dependencies, tests, and Alembic migrations
+frontend/     React, TypeScript, Vite, and Bootstrap 5 frontend application
+compose.yaml  Docker Compose services for PostgreSQL, API, frontend, and integration tests
+.env.example  Template for local environment variables
+.env          Local configuration (not committed)
 ```
 
 ## Run locally with Docker
@@ -112,7 +119,7 @@ To run in the background, use `docker compose up --build -d`; view API logs with
 `docker compose logs -f api`. Stop the services with `docker compose down`.
 PostgreSQL data persists in a Docker volume when the services are stopped.
 
-To try the profile endpoint, create a user with `POST /users/`, sign in with
+To try the profile endpoint, create a user with `POST /users`, sign in with
 `POST /auth/login`, then call `GET /users/me` with the returned access token as a
 Bearer token. In `/docs`, click **Authorize** and enter the token to try the
 protected endpoints.
@@ -142,7 +149,7 @@ Authenticated library endpoints:
 - `PATCH /library/{entry_id}/progress` updates the current page, for example
   `{"current_page": 42}`. Page numbers cannot be negative or exceed the known
   total page count. Progress starts reading automatically when the book is
-  pending or dropped.
+  pending, on hold, or dropped.
 - `PATCH /library/{entry_id}/dates` allows manual corrections. Send both
   `start_date` and `finish_date` (either can be `null`); future dates, an end
   before the start, or dates inconsistent with the status are rejected.
@@ -189,9 +196,9 @@ migrations, verify that existing statuses/dates/reviews survive the schema
 upgrade, then test library/review behavior and PostgreSQL constraints:
 
 ```bash
-sudo docker compose -p book-tracker-integration --profile integration up \
+docker compose -p book-tracker-integration --profile integration up \
   --build --abort-on-container-exit --exit-code-from integration-tests integration-tests
-sudo docker compose -p book-tracker-integration --profile integration down \
+docker compose -p book-tracker-integration --profile integration down \
   --volumes --remove-orphans
 ```
 
@@ -199,6 +206,3 @@ The separate project name ensures the test command does not stop or reuse the
 development database. Use the same `down` command to clean up if the test run
 is interrupted. Rebuild the API image after changing backend dependencies;
 application code is mounted into the development container.
-
-Changing the application connection does not copy data from an existing MySQL
-database. Existing records must be migrated separately before switching over.

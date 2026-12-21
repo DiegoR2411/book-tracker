@@ -10,7 +10,7 @@ the book-card columns across mobile, tablet, and desktop breakpoints.
 From the repository root, start the API, PostgreSQL, and frontend:
 
 ```bash
-sudo docker compose up --build
+docker compose up --build
 ```
 
 Open `http://localhost:5173`. Vite proxies browser requests to the API at

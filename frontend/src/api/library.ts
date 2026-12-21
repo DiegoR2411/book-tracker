@@ -10,12 +10,12 @@ import { apiRequest } from './client'
 export function searchCatalogBooks(
   query: string,
   token: string,
+  genre?: string | null,
 ): Promise<SearchResponse> {
-  return apiRequest<SearchResponse>(
-    `/books/search?q=${encodeURIComponent(query)}`,
-    {},
-    token,
-  )
+  const params = new URLSearchParams()
+  if (query.trim()) params.set('q', query.trim())
+  if (genre && genre.trim()) params.set('genre', genre.trim())
+  return apiRequest<SearchResponse>(`/books/search?${params.toString()}`, {}, token)
 }
 
 export function getCatalogBookPreview(

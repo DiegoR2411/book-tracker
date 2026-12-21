@@ -31,6 +31,31 @@ MAX_SUBJECTS = 8
 MAX_RESOLVED_AUTHORS = 5
 USER_AGENT = "BookTracker/0.1 (https://github.com/DiegoR2411/book-tracker)"
 
+GENRE_SUBJECT_ALIASES: dict[str, str] = {
+    "fantasia": "fantasy",
+    "ciencia ficcion": "science fiction",
+    "sci-fi": "science fiction",
+    "misterio": "mystery",
+    "novela negra": "mystery",
+    "romance": "romance",
+    "terror": "horror",
+    "historia": "history",
+    "filosofia": "philosophy",
+    "psicologia": "psychology",
+    "biografia": "biography",
+    "clasicos": "classics",
+    "poesia": "poetry",
+    "aventura": "adventure",
+    "autoayuda": "self-help",
+    "thriller": "thriller",
+}
+
+
+def normalize_genre_subject(genre: str) -> str:
+    cleaned = " ".join(genre.strip().split())
+    folded = _fold_accents(cleaned).lower()
+    return GENRE_SUBJECT_ALIASES.get(folded, cleaned)
+
 
 @dataclass(frozen=True)
 class WorkDetails:
@@ -71,8 +96,27 @@ def _fetch_json(url: str) -> dict:
     return payload
 
 
-def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
-    url = f"{SEARCH_URL}?{urlencode({'q': query, 'fields': SEARCH_FIELDS, 'limit': limit})}"
+def search_books(
+    query: str | None = None,
+    limit: int = 10,
+    *,
+    subject: str | None = None,
+) -> list[OpenLibraryBook]:
+    params: dict[str, object] = {
+        "fields": SEARCH_FIELDS,
+        "limit": limit,
+    }
+    cleaned_query = query.strip() if query else ""
+    cleaned_subject = normalize_genre_subject(subject) if subject else ""
+
+    if cleaned_query:
+        params["q"] = cleaned_query
+    if cleaned_subject:
+        params["subject"] = cleaned_subject
+        if not cleaned_query:
+            params["sort"] = "editions"
+
+    url = f"{SEARCH_URL}?{urlencode(params)}"
     payload = _fetch_json(url)
     if not isinstance(payload.get("docs"), list):
         raise BookCatalogUnavailableError

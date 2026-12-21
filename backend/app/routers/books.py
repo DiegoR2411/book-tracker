@@ -34,18 +34,26 @@ router = APIRouter(prefix="/books", tags=["books"])
     dependencies=[Depends(rate_limit("books_search", max_requests=30, window_seconds=60))],
 )
 def search_catalog(
-    q: Annotated[str, Query(min_length=2, max_length=100)],
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    genre: Annotated[str | None, Query(max_length=60)] = None,
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
     _current_user: User = Depends(get_current_user),
 ) -> BookSearchResponse:
-    query = q.strip()
-    if len(query) < 2:
+    query = q.strip() if q else ""
+    cleaned_genre = genre.strip() if genre else ""
+    if len(query) < 2 and len(cleaned_genre) < 2:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Search query must contain at least 2 non-whitespace characters",
+            detail="Provide a search query or a genre of at least 2 characters",
         )
 
-    return BookSearchResponse(results=search_books(query, limit))
+    return BookSearchResponse(
+        results=search_books(
+            query or None,
+            limit,
+            subject=cleaned_genre or None,
+        )
+    )
 
 
 @router.get("/{open_library_id}", response_model=BookPreviewResponse)

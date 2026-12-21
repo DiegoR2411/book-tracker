@@ -28,6 +28,7 @@ import { RecommendationsSection } from './components/RecommendationsSection'
 import { RereadingSection } from './components/RereadingSection'
 import { SearchResults } from './components/SearchResults'
 import { useI18n } from './i18n/useI18n'
+import type { TranslationKey } from './i18n/translations'
 import type {
   ApiStatus,
   AppPage,
@@ -47,6 +48,19 @@ import type {
 import { downloadLibraryCsv } from './utils/exportCsv'
 import './App.css'
 
+const GENRE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'fantasy', labelKey: 'genre.fantasy' },
+  { value: 'science fiction', labelKey: 'genre.scienceFiction' },
+  { value: 'mystery', labelKey: 'genre.mystery' },
+  { value: 'romance', labelKey: 'genre.romance' },
+  { value: 'horror', labelKey: 'genre.horror' },
+  { value: 'thriller', labelKey: 'genre.thriller' },
+  { value: 'history', labelKey: 'genre.history' },
+  { value: 'philosophy', labelKey: 'genre.philosophy' },
+  { value: 'classics', labelKey: 'genre.classics' },
+  { value: 'biography', labelKey: 'genre.biography' },
+]
+
 function App() {
   const { locale, t, getStatusLabel } = useI18n()
   const [token, setToken] = useState(() => localStorage.getItem('book-tracker-token'))
@@ -60,6 +74,7 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [query, setQuery] = useState('')
+  const [selectedGenre, setSelectedGenre] = useState<string | null>(null)
   const [results, setResults] = useState<OpenLibraryBook[]>([])
   const [library, setLibrary] = useState<LibraryEntry[]>([])
   const [shelves, setShelves] = useState<Shelf[]>([])
@@ -188,14 +203,14 @@ function App() {
     }
   }
 
-  async function searchBooks(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function runCatalogSearch(nextQuery: string, nextGenre: string | null) {
     if (!token) return
+    if (nextQuery.trim().length < 2 && !nextGenre) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const response = await searchCatalogBooks(query, token)
+      const response = await searchCatalogBooks(nextQuery, token, nextGenre)
       setResults(response.results)
       if (response.results.length === 0) {
         setNotice(t('feedback.searchEmpty'))
@@ -207,6 +222,25 @@ function App() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function searchBooks(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await runCatalogSearch(query, selectedGenre)
+  }
+
+  async function handleGenreClick(genreValue: string) {
+    if (selectedGenre === genreValue) {
+      setSelectedGenre(null)
+      if (query.trim().length < 2) {
+        setResults([])
+      } else {
+        await runCatalogSearch(query, null)
+      }
+      return
+    }
+    setSelectedGenre(genreValue)
+    await runCatalogSearch(query, genreValue)
   }
 
   async function addBook(
@@ -389,6 +423,7 @@ function App() {
     setShelves([])
     setSelectedShelfId(null)
     setToken(null)
+    setSelectedGenre(null)
     setResults([])
     setRecommendations([])
     setRecommendationsBasedOn([])
@@ -478,6 +513,51 @@ function App() {
       }
     })
 
+  function renderCatalogSearch() {
+    const canSubmit = query.trim().length >= 2 || selectedGenre !== null
+    return (
+      <div className="catalog-search-block">
+        <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
+          <span className="search-icon col-auto" aria-hidden="true">⌕</span>
+          <div className="col">
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              maxLength={100}
+              placeholder={t('library.searchPlaceholder')}
+              aria-label={t('library.searchAria')}
+            />
+          </div>
+          <button
+            className="primary-button col-12 col-sm-auto"
+            disabled={busy || !canSubmit}
+          >
+            {busy ? t('library.searching') : t('library.exploreBooks')}{' '}
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        <div className="genre-chips-bar" role="group" aria-label={t('library.genresAria')}>
+          <span className="shelves-bar-label">{t('library.genresLabel')}</span>
+          {GENRE_OPTIONS.map((option) => {
+            const active = selectedGenre === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                className={`genre-chip ${active ? 'active' : ''}`}
+                aria-pressed={active}
+                disabled={busy}
+                onClick={() => void handleGenreClick(option.value)}
+              >
+                {t(option.labelKey)}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <main className="app-shell container-fluid px-3 px-md-4 px-xl-5" data-theme={theme}>
       <Header
@@ -537,27 +617,7 @@ function App() {
         />
       ) : activePage === 'community' ? (
         <section className="community-page">
-          <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
-            <span className="search-icon col-auto" aria-hidden="true">⌕</span>
-            <div className="col">
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                minLength={2}
-                maxLength={100}
-                placeholder={t('library.searchPlaceholder')}
-                aria-label={t('library.searchAria')}
-                required
-              />
-            </div>
-            <button
-              className="primary-button col-12 col-sm-auto"
-              disabled={busy || query.trim().length < 2}
-            >
-              {busy ? t('library.searching') : t('library.exploreBooks')}{' '}
-              <span aria-hidden="true">→</span>
-            </button>
-          </form>
+          {renderCatalogSearch()}
 
           <SearchResults
             results={results}
@@ -565,7 +625,10 @@ function App() {
             busy={busy}
             onPreviewBook={(book) => setPreviewBook(book)}
             onAddBook={(book) => setPendingAddBook(book)}
-            onClear={() => setResults([])}
+            onClear={() => {
+              setResults([])
+              setSelectedGenre(null)
+            }}
           />
 
           <CommunitySection
@@ -629,27 +692,7 @@ function App() {
             </div>
           </div>
 
-          <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
-            <span className="search-icon col-auto" aria-hidden="true">⌕</span>
-            <div className="col">
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                minLength={2}
-                maxLength={100}
-                placeholder={t('library.searchPlaceholder')}
-                aria-label={t('library.searchAria')}
-                required
-              />
-            </div>
-            <button
-              className="primary-button col-12 col-sm-auto"
-              disabled={busy || query.trim().length < 2}
-            >
-              {busy ? t('library.searching') : t('library.exploreBooks')}{' '}
-              <span aria-hidden="true">→</span>
-            </button>
-          </form>
+          {renderCatalogSearch()}
 
           <div
             className="section-tabs"
@@ -805,7 +848,10 @@ function App() {
                 busy={busy}
                 onPreviewBook={(book) => setPreviewBook(book)}
                 onAddBook={(book) => setPendingAddBook(book)}
-                onClear={() => setResults([])}
+                onClear={() => {
+                  setResults([])
+                  setSelectedGenre(null)
+                }}
               />
               <RecommendationsSection
                 items={recommendations}

@@ -101,6 +101,30 @@ class OpenLibrarySearchTests(unittest.TestCase):
         self.assertTrue(request.get_header("User-agent").startswith("BookTracker/"))
 
     @patch("app.integrations.open_library.urlopen")
+    def test_search_supports_genre_subject_and_spanish_aliases(self, urlopen):
+        urlopen.return_value = FakeResponse(
+            json.dumps(
+                {
+                    "docs": [
+                        {
+                            "key": "/works/OL555W",
+                            "title": "Dune",
+                            "author_name": ["Frank Herbert"],
+                        }
+                    ]
+                }
+            ).encode()
+        )
+
+        results = search_books(None, limit=8, subject="Ciencia ficción")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].title, "Dune")
+        query = parse_qs(urlparse(urlopen.call_args.args[0].full_url).query)
+        self.assertEqual(query["subject"], ["science fiction"])
+        self.assertEqual(query["sort"], ["editions"])
+        self.assertNotIn("q", query)
+
+    @patch("app.integrations.open_library.urlopen")
     def test_search_rejects_malformed_provider_response(self, urlopen):
         urlopen.return_value = FakeResponse(b"not-json")
 

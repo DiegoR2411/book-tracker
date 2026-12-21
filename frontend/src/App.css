@@ -644,6 +644,48 @@
   border-radius: 8px;
 }
 
+.catalog-search-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.genre-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.genre-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+.genre-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.genre-chip.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+
+.genre-chip:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
 /* Subsections & Cards */
 .subsection-title {
   display: flex;

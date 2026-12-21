@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.rate_limit import rate_limit
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
@@ -27,7 +28,11 @@ from app.services.library import LibraryService
 router = APIRouter(prefix="/books", tags=["books"])
 
 
-@router.get("/search", response_model=BookSearchResponse)
+@router.get(
+    "/search",
+    response_model=BookSearchResponse,
+    dependencies=[Depends(rate_limit("books_search", max_requests=30, window_seconds=60))],
+)
 def search_catalog(
     q: Annotated[str, Query(min_length=2, max_length=100)],
     limit: Annotated[int, Query(ge=1, le=20)] = 10,

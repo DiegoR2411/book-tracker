@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import rate_limit
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
@@ -110,7 +111,11 @@ def update_library_dates(
     return library_service.update_dates(db, current_user, entry_id, request)
 
 
-@router.post("/{entry_id}/enrich", response_model=LibraryBookDetailResponse)
+@router.post(
+    "/{entry_id}/enrich",
+    response_model=LibraryBookDetailResponse,
+    dependencies=[Depends(rate_limit("library_enrich", max_requests=15, window_seconds=60))],
+)
 def enrich_library_book(
     entry_id: int,
     db: Session = Depends(get_db),

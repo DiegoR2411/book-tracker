@@ -82,6 +82,7 @@ Current progress:
 ```text
 backend/           FastAPI application, dependencies, tests, and Alembic migrations
 frontend/          React, TypeScript, Vite, Bootstrap 5, and production NGINX config
+docs/              Deployment and operational guides
 compose.yaml       Development and integration-test Docker Compose services
 compose.prod.yaml  Production-style Docker Compose stack (non-root images, NGINX reverse proxy)
 .env.example       Template for local environment variables
@@ -129,7 +130,13 @@ docker compose -f compose.prod.yaml up --build -d
 ```
 
 The production-style app is available at `http://localhost:8080` (override
-`APP_PORT` in `.env` if needed).
+`APP_PORT` in `.env` if needed). In production (`APP_ENV=production`), FastAPI
+enforces a strong `SECRET_KEY` (32+ characters) and non-default `DB_PASSWORD`,
+adds security headers, and rate-limits authentication, signup, search,
+recommendations, and metadata enrichment.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step guide to
+deploying with HTTPS on a VPS or managed PaaS.
 
 To try the profile endpoint, create a user with `POST /users`, sign in with
 `POST /auth/login`, then call `GET /users/me` with the returned access token as a

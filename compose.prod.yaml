@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-book_tracker}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a strong DB_PASSWORD in .env}
       POSTGRES_DB: ${DB_NAME:-book_tracker}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -23,6 +23,7 @@ services:
     env_file:
       - .env
     environment:
+      APP_ENV: production
       DB_HOST: db
       DB_PORT: 5432
     depends_on:
@@ -42,8 +43,11 @@ services:
     env_file:
       - .env
     environment:
+      APP_ENV: production
       DB_HOST: db
       DB_PORT: 5432
+      TRUST_PROXY_HEADERS: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080"]}
     depends_on:
       db:
         condition: service_healthy

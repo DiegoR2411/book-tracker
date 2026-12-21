@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import rate_limit
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.users import get_user_service
@@ -49,7 +50,12 @@ def get_user_profile(
     return user_service.get_public_profile(db, current_user, username)
 
 
-@router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("users_create", max_requests=5, window_seconds=60))],
+)
 def create_user(
     user_data: UserCreate,
     db: Session = Depends(get_db),

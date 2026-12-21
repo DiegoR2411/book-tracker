@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import rate_limit
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.recommendations import get_recommendation_service
@@ -16,7 +17,13 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=RecommendationsResponse)
+@router.get(
+    "",
+    response_model=RecommendationsResponse,
+    dependencies=[
+        Depends(rate_limit("recommendations", max_requests=15, window_seconds=60))
+    ],
+)
 def get_recommendations(
     limit: Annotated[int, Query(ge=1, le=20)] = 9,
     db: Session = Depends(get_db),

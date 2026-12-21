@@ -6,6 +6,7 @@ from app.exceptions.books import (
     BookAlreadyInLibraryError,
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
+    BookNotFinishedForRereadError,
     CatalogBookNotFoundError,
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
@@ -142,6 +143,16 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"detail": "Reading dates are not consistent with the book status"},
+        )
+
+    @app.exception_handler(BookNotFinishedForRereadError)
+    async def book_not_finished_for_reread_handler(
+        request: Request,
+        exc: BookNotFinishedForRereadError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": "Only finished books can start a re-read"},
         )
 
     @app.exception_handler(ReviewAlreadyExistsError)

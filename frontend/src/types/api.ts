@@ -1,6 +1,6 @@
 export type AuthMode = 'login' | 'register'
 export type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' | 'on_hold'
-export type StatusFilter = 'all' | ReadingStatus
+export type StatusFilter = 'all' | ReadingStatus | 'rereads'
 export type LibrarySort = 'recent' | 'title' | 'author' | 'progress' | 'rating' | 'year'
 export type ApiStatus = 'checking' | 'online' | 'offline'
 export type Theme = 'light' | 'dark'
@@ -20,6 +20,8 @@ export interface ReadingStats {
   finished: number
   on_hold: number
   dropped: number
+  rereading: number
+  total_rereads: number
   finished_this_year: number
   total_pages_read: number
   total_reviews: number

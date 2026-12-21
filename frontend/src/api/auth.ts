@@ -46,6 +46,20 @@ export function updateMyProfile(
   )
 }
 
+export function changeMyPassword(
+  payload: { current_password: string; new_password: string },
+  token: string,
+): Promise<void> {
+  return apiRequest<void>(
+    '/users/me/password',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+  )
+}
+
 export function getPublicUserProfile(
   username: string,
   token: string,

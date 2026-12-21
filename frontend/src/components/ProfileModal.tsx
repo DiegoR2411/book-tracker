@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
+  changeMyPassword,
   getCurrentUser,
   getPublicUserProfile,
   updateMyProfile,
@@ -61,6 +62,11 @@ export function ProfileModal({
   )
   const [bioInput, setBioInput] = useState(currentUser?.bio ?? '')
   const [isPublicInput, setIsPublicInput] = useState(currentUser?.is_public ?? true)
+
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('')
+  const [newPasswordInput, setNewPasswordInput] = useState('')
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('')
 
   const [lookupUsername, setLookupUsername] = useState('')
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
@@ -158,6 +164,39 @@ export function ProfileModal({
       setNotice('Perfil actualizado.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo actualizar tu perfil')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (newPasswordInput.length < 8) {
+      setError('La nueva contraseña debe tener al menos 8 caracteres.')
+      return
+    }
+    if (newPasswordInput !== confirmPasswordInput) {
+      setError('Las contraseñas nuevas no coinciden.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await changeMyPassword(
+        {
+          current_password: currentPasswordInput,
+          new_password: newPasswordInput,
+        },
+        token,
+      )
+      setCurrentPasswordInput('')
+      setNewPasswordInput('')
+      setConfirmPasswordInput('')
+      setChangingPassword(false)
+      setNotice('Contraseña actualizada correctamente.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo cambiar la contraseña')
     } finally {
       setSaving(false)
     }
@@ -458,7 +497,86 @@ export function ProfileModal({
                 </strong>
                 <span>Promedio</span>
               </div>
+              {activeProfile.stats.total_rereads > 0 && (
+                <div className="stat-card">
+                  <strong>{activeProfile.stats.total_rereads}</strong>
+                  <span>Relecturas</span>
+                </div>
+              )}
             </section>
+
+            {target.mode === 'me' && (
+              <section className="detail-panel">
+                <div className="synopsis-header">
+                  <h3>Seguridad de la cuenta</h3>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setChangingPassword((current) => !current)
+                      setCurrentPasswordInput('')
+                      setNewPasswordInput('')
+                      setConfirmPasswordInput('')
+                    }}
+                  >
+                    {changingPassword ? 'Cancelar' : 'Cambiar contraseña'}
+                  </button>
+                </div>
+                {changingPassword && (
+                  <form className="row g-2" onSubmit={handleChangePassword}>
+                    <div className="col-12">
+                      <label className="detail-field">
+                        <span>Contraseña actual</span>
+                        <input
+                          type="password"
+                          value={currentPasswordInput}
+                          onChange={(event) => setCurrentPasswordInput(event.target.value)}
+                          autoComplete="current-password"
+                          required
+                        />
+                      </label>
+                    </div>
+                    <div className="col-12 col-sm-6">
+                      <label className="detail-field">
+                        <span>Nueva contraseña</span>
+                        <input
+                          type="password"
+                          minLength={8}
+                          maxLength={128}
+                          value={newPasswordInput}
+                          onChange={(event) => setNewPasswordInput(event.target.value)}
+                          autoComplete="new-password"
+                          required
+                        />
+                      </label>
+                    </div>
+                    <div className="col-12 col-sm-6">
+                      <label className="detail-field">
+                        <span>Confirmar nueva contraseña</span>
+                        <input
+                          type="password"
+                          minLength={8}
+                          maxLength={128}
+                          value={confirmPasswordInput}
+                          onChange={(event) => setConfirmPasswordInput(event.target.value)}
+                          autoComplete="new-password"
+                          required
+                        />
+                      </label>
+                    </div>
+                    <div className="col-12 panel-actions">
+                      <button
+                        type="submit"
+                        className="primary-button panel-submit"
+                        disabled={saving}
+                      >
+                        {saving ? 'Actualizando...' : 'Actualizar contraseña'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            )}
 
             {target.mode === 'me' && (
               <form className="lookup-reader-form" onSubmit={handleLookupSubmit}>

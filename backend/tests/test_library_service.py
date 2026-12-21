@@ -9,6 +9,7 @@ from app.database.session import Base
 from app.enums.reading_status import ReadingStatus
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
+    BookNotFinishedForRereadError,
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
@@ -540,6 +541,39 @@ class LibraryServiceTests(unittest.TestCase):
         self.assertEqual(completed.book.total_pages, 200)
         self.assertEqual(completed.current_page, 200)
         self.assertEqual(completed.re_read_count, 0)
+
+    def test_start_reread_requires_finished_status_and_filters_rereads(self):
+        pending = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL910W",
+                title="Pending Book",
+                total_pages=200,
+            ),
+        )
+        with self.assertRaises(BookNotFinishedForRereadError):
+            self.service.start_reread(self.db, self.user, pending.id)
+
+        finished = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL911W",
+                title="Favorite Classic",
+                total_pages=300,
+            ),
+            status=ReadingStatus.FINISHED,
+        )
+        rereading = self.service.start_reread(self.db, self.user, finished.id)
+        self.assertEqual(rereading.status, ReadingStatus.READING)
+        self.assertEqual(rereading.re_read_count, 1)
+        self.assertEqual(rereading.current_page, 0)
+        self.assertIsNotNone(rereading.start_date)
+        self.assertIsNone(rereading.finish_date)
+
+        rereads_only = self.service.list_entries(self.db, self.user, re_read=True)
+        self.assertEqual([e.id for e in rereads_only], [finished.id])
 
 
 if __name__ == "__main__":

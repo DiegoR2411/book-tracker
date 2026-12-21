@@ -28,3 +28,7 @@ class TotalPagesRequiredError(Exception):
 
 class ReadingDatesInconsistentError(Exception):
     pass
+
+
+class BookNotFinishedForRereadError(Exception):
+    pass

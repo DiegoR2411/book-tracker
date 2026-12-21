@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { orderedStatuses, statusLabels } from '../types/api'
 import type {
   LibraryEntry,
@@ -15,10 +16,14 @@ interface LibraryGridProps {
   libraryQuery: string
   sortBy: LibrarySort
   counts: Record<ReadingStatus, number>
+  rereadCount: number
   onStatusFilterChange: (filter: StatusFilter) => void
   onLibraryQueryChange: (value: string) => void
   onSortByChange: (sort: LibrarySort) => void
   onUpdateStatus: (entry: LibraryEntry, status: ReadingStatus) => void
+  onQuickProgress: (entry: LibraryEntry, currentPage: number) => Promise<void>
+  onStartReread: (entry: LibraryEntry) => Promise<void>
+  onExportCsv: () => void
   onSelectEntry: (entry: LibraryEntry) => void
   onRemoveEntry: (entry: LibraryEntry) => Promise<void>
 }
@@ -30,15 +35,22 @@ export function LibraryGrid({
   libraryQuery,
   sortBy,
   counts,
+  rereadCount,
   onStatusFilterChange,
   onLibraryQueryChange,
   onSortByChange,
   onUpdateStatus,
+  onQuickProgress,
+  onStartReread,
+  onExportCsv,
   onSelectEntry,
   onRemoveEntry,
 }: LibraryGridProps) {
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
   const [removingId, setRemovingId] = useState<number | null>(null)
+  const [rereadingId, setRereadingId] = useState<number | null>(null)
+  const [quickPages, setQuickPages] = useState<Record<number, string>>({})
+  const [savingPageId, setSavingPageId] = useState<number | null>(null)
 
   async function handleConfirmRemove(entry: LibraryEntry) {
     setRemovingId(entry.id)
@@ -47,6 +59,36 @@ export function LibraryGrid({
       setConfirmingId(null)
     } finally {
       setRemovingId(null)
+    }
+  }
+
+  async function handleStartReread(entry: LibraryEntry) {
+    setRereadingId(entry.id)
+    try {
+      await onStartReread(entry)
+    } finally {
+      setRereadingId(null)
+    }
+  }
+
+  async function handleQuickProgressSubmit(
+    event: FormEvent<HTMLFormElement>,
+    entry: LibraryEntry,
+  ) {
+    event.preventDefault()
+    const rawValue = quickPages[entry.id] ?? String(entry.current_page)
+    const parsed = Number.parseInt(rawValue, 10)
+    if (Number.isNaN(parsed) || parsed < 0) return
+    setSavingPageId(entry.id)
+    try {
+      await onQuickProgress(entry, parsed)
+      setQuickPages((current) => {
+        const next = { ...current }
+        delete next[entry.id]
+        return next
+      })
+    } finally {
+      setSavingPageId(null)
     }
   }
 
@@ -86,6 +128,16 @@ export function LibraryGrid({
                 {statusLabels[status]} <span>{counts[status]}</span>
               </button>
             ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === 'rereads'}
+              className={`filter-pill ${statusFilter === 'rereads' ? 'active' : ''}`}
+              onClick={() => onStatusFilterChange('rereads')}
+            >
+              <i className="dot dot-reread" />
+              Relecturas <span>{rereadCount}</span>
+            </button>
           </div>
 
           <div className="library-controls-right">
@@ -110,6 +162,14 @@ export function LibraryGrid({
               <option value="rating">Mejor calificados</option>
               <option value="year">Año de publicación</option>
             </select>
+            <button
+              type="button"
+              className="text-button"
+              onClick={onExportCsv}
+              title="Descargar tu biblioteca en formato CSV"
+            >
+              ↓ Exportar CSV
+            </button>
           </div>
         </div>
       )}
@@ -140,6 +200,7 @@ export function LibraryGrid({
           {filteredLibrary.map((entry) => {
             const totalPages = entry.book.total_pages
             const isFinished = entry.status === 'finished'
+            const isRereading = entry.status === 'reading' && entry.re_read_count > 0
             const displayPage =
               isFinished && totalPages ? totalPages : entry.current_page
             const percent = isFinished
@@ -147,6 +208,7 @@ export function LibraryGrid({
               : totalPages && totalPages > 0
                 ? Math.min(100, Math.round((entry.current_page / totalPages) * 100))
                 : null
+            const quickPageValue = quickPages[entry.id] ?? String(entry.current_page)
 
             return (
               <article className="col-12 col-md-6 col-xl-4" key={entry.id}>
@@ -161,8 +223,10 @@ export function LibraryGrid({
                   </button>
                   <div className="book-info">
                     <div className="card-top-row">
-                      <span className={`status-pill status-${entry.status}`}>
-                        {statusLabels[entry.status]}
+                      <span
+                        className={`status-pill ${isRereading ? 'status-rereading' : `status-${entry.status}`}`}
+                      >
+                        {isRereading ? 'Releyendo' : statusLabels[entry.status]}
                       </span>
                       <div className="card-badges-right">
                         {entry.user_rating !== null ? (
@@ -214,6 +278,38 @@ export function LibraryGrid({
                       </div>
                     )}
 
+                    {entry.status === 'reading' && totalPages !== null && (
+                      <form
+                        className="quick-progress-form"
+                        onSubmit={(event) => handleQuickProgressSubmit(event, entry)}
+                      >
+                        <input
+                          type="number"
+                          className="quick-progress-input"
+                          min={0}
+                          max={totalPages}
+                          value={quickPageValue}
+                          aria-label={`Actualizar página de ${entry.book.title}`}
+                          onChange={(event) =>
+                            setQuickPages((current) => ({
+                              ...current,
+                              [entry.id]: event.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="submit"
+                          className="quick-progress-button"
+                          disabled={
+                            savingPageId === entry.id ||
+                            quickPageValue === String(entry.current_page)
+                          }
+                        >
+                          {savingPageId === entry.id ? '...' : 'Guardar pág.'}
+                        </button>
+                      </form>
+                    )}
+
                     {totalPages === null && (
                       <button
                         type="button"
@@ -248,13 +344,25 @@ export function LibraryGrid({
                     </label>
 
                     <div className="card-actions">
-                      <button
-                        type="button"
-                        className="card-link-button"
-                        onClick={() => onSelectEntry(entry)}
-                      >
-                        Detalles y reseñas
-                      </button>
+                      <div className="card-actions-left">
+                        <button
+                          type="button"
+                          className="card-link-button"
+                          onClick={() => onSelectEntry(entry)}
+                        >
+                          Detalles
+                        </button>
+                        {isFinished && (
+                          <button
+                            type="button"
+                            className="card-link-button"
+                            disabled={rereadingId === entry.id}
+                            onClick={() => handleStartReread(entry)}
+                          >
+                            {rereadingId === entry.id ? '...' : '↻ Volver a leer'}
+                          </button>
+                        )}
+                      </div>
 
                       {confirmingId === entry.id ? (
                         <span className="confirm-remove">

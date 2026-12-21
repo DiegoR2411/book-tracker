@@ -53,6 +53,8 @@ class ReadingStatsResponse(BaseModel):
     finished: int = 0
     on_hold: int = 0
     dropped: int = 0
+    rereading: int = 0
+    total_rereads: int = 0
     finished_this_year: int = 0
     total_pages_read: int = 0
     total_reviews: int = 0
@@ -80,6 +82,19 @@ class UserProfileUpdateRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+
+class UserPasswordChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Annotated[
+        str,
+        StringConstraints(
+            min_length=8,
+            max_length=128,
+        ),
+    ]
 
 
 class ProfileBookSummary(BaseModel):

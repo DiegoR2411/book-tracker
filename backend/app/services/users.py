@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.enums.reading_status import ReadingStatus
+from app.exceptions.auth import InvalidCredentialsError
 from app.exceptions.users import (
     EmailAlreadyExistsError,
     UsernameAlreadyExistsError,
@@ -21,10 +22,11 @@ from app.schemas.users import (
     PublicUserProfileResponse,
     ReadingStatsResponse,
     UserCreate,
+    UserPasswordChangeRequest,
     UserProfileResponse,
     UserProfileUpdateRequest,
 )
-from app.utils.password import hash_password
+from app.utils.password import hash_password, verify_password
 
 PROFILE_PREVIEW_LIMIT = 6
 
@@ -131,6 +133,17 @@ class UserService:
         db.refresh(user)
         return self.get_my_profile(db, user)
 
+    def change_password(
+        self,
+        db: Session,
+        user: User,
+        payload: UserPasswordChangeRequest,
+    ) -> None:
+        if not verify_password(payload.current_password, user.hashed_password):
+            raise InvalidCredentialsError()
+        user.hashed_password = hash_password(payload.new_password)
+        db.commit()
+
     def get_public_profile(
         self,
         db: Session,
@@ -219,12 +232,17 @@ def _build_reading_stats(
 ) -> ReadingStatsResponse:
     current_year = datetime.now(timezone.utc).year
     counts = {status: 0 for status in ReadingStatus}
+    rereading = 0
+    total_rereads = 0
     finished_this_year = 0
     total_pages_read = 0
 
     for entry in entries:
         counts[entry.status] += 1
         total_pages_read += entry.current_page
+        total_rereads += entry.re_read_count
+        if entry.status == ReadingStatus.READING and entry.re_read_count > 0:
+            rereading += 1
         if (
             entry.status == ReadingStatus.FINISHED
             and entry.finish_date is not None
@@ -242,6 +260,8 @@ def _build_reading_stats(
         finished=counts[ReadingStatus.FINISHED],
         on_hold=counts[ReadingStatus.ON_HOLD],
         dropped=counts[ReadingStatus.DROPPED],
+        rereading=rereading,
+        total_rereads=total_rereads,
         finished_this_year=finished_this_year,
         total_pages_read=total_pages_read,
         total_reviews=len(reviews),

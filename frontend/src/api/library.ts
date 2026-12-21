@@ -120,6 +120,19 @@ export function updateLibraryDates(
   )
 }
 
+export function startLibraryReread(
+  entryId: number,
+  token: string,
+): Promise<LibraryEntry> {
+  return apiRequest<LibraryEntry>(
+    `/library/${entryId}/reread`,
+    {
+      method: 'POST',
+    },
+    token,
+  )
+}
+
 export function enrichLibraryEntry(
   entryId: number,
   token: string,

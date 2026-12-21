@@ -4,6 +4,7 @@ import {
   enrichLibraryEntry,
   getLibraryEntryDetail,
   removeLibraryEntry,
+  startLibraryReread,
   updateLibraryDates,
   updateLibraryProgress,
   updateLibraryStatus,
@@ -139,6 +140,24 @@ export function BookDetailModal({
     detail && currentUser
       ? detail.reviews.find((review) => review.user_id === currentUser.id)
       : undefined
+
+  async function handleStartReread() {
+    if (!detail) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await startLibraryReread(detail.id, token)
+      setDetail((current) => (current ? { ...current, ...updated } : current))
+      syncEntryFields(updated)
+      onEntryUpdated(updated)
+      setNotice(`¡Relectura #${updated.re_read_count + 1} iniciada!`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la relectura')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleStatusChange(status: ReadingStatus) {
     if (!detail) return
@@ -428,8 +447,12 @@ export function BookDetailModal({
               <BookCover book={detail.book} />
               <div className="detail-hero-info">
                 <div className="preview-badges">
-                  <span className={`status-pill status-${detail.status}`}>
-                    {statusLabels[detail.status]}
+                  <span
+                    className={`status-pill ${detail.status === 'reading' && detail.re_read_count > 0 ? 'status-rereading' : `status-${detail.status}`}`}
+                  >
+                    {detail.status === 'reading' && detail.re_read_count > 0
+                      ? `↻ Releyendo · Vuelta #${detail.re_read_count + 1}`
+                      : statusLabels[detail.status]}
                   </span>
                   {detail.book.average_rating !== null && (
                     <span className="rating-pill">
@@ -475,6 +498,17 @@ export function BookDetailModal({
                       ))}
                     </select>
                   </label>
+
+                  {detail.status === 'finished' && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={saving}
+                      onClick={handleStartReread}
+                    >
+                      ↻ Volver a leer
+                    </button>
+                  )}
 
                   {confirmRemove ? (
                     <div className="detail-confirm-remove">

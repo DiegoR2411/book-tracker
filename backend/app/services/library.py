@@ -10,6 +10,7 @@ from app.exceptions.books import (
     BookAlreadyInLibraryError,
     BookCatalogTimeoutError,
     BookCatalogUnavailableError,
+    BookNotFinishedForRereadError,
     CatalogBookNotFoundError,
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
@@ -50,6 +51,7 @@ class LibraryService:
         db: Session,
         user: User,
         status: ReadingStatus | None = None,
+        re_read: bool | None = None,
         limit: int | None = None,
         offset: int = 0,
     ) -> list[LibraryEntryResponse]:
@@ -61,6 +63,10 @@ class LibraryService:
         )
         if status is not None:
             statement = statement.where(Library.status == status)
+        if re_read is True:
+            statement = statement.where(Library.re_read_count > 0)
+        elif re_read is False:
+            statement = statement.where(Library.re_read_count == 0)
         if offset > 0:
             statement = statement.offset(offset)
         if limit is not None:
@@ -261,6 +267,27 @@ class LibraryService:
             entry.finish_date = None
 
         entry.status = request.status
+        db.commit()
+        return self._get_entry_response(db, user.id, entry.id)
+
+    def start_reread(
+        self,
+        db: Session,
+        user: User,
+        entry_id: int,
+    ) -> LibraryEntryResponse:
+        entry = self._get_entry(db, user.id, entry_id)
+        if entry is None:
+            raise LibraryEntryNotFoundError
+        if entry.status != ReadingStatus.FINISHED:
+            raise BookNotFinishedForRereadError
+
+        today = datetime.now(timezone.utc).date()
+        entry.status = ReadingStatus.READING
+        entry.re_read_count += 1
+        entry.current_page = 0
+        entry.start_date = today
+        entry.finish_date = None
         db.commit()
         return self._get_entry_response(db, user.id, entry.id)
 

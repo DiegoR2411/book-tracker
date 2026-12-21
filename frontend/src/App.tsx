@@ -7,6 +7,8 @@ import {
   listLibraryEntries,
   removeLibraryEntry,
   searchCatalogBooks,
+  startLibraryReread,
+  updateLibraryProgress,
   updateLibraryStatus,
 } from './api/library'
 import { getRecommendations } from './api/recommendations'
@@ -19,8 +21,10 @@ import { LibraryGrid } from './components/LibraryGrid'
 import { ProfileModal } from './components/ProfileModal'
 import type { ProfileTarget } from './components/ProfileModal'
 import { RecommendationsSection } from './components/RecommendationsSection'
+import { RereadingSection } from './components/RereadingSection'
 import { SearchResults } from './components/SearchResults'
 import { statusLabels } from './types/api'
+import { downloadLibraryCsv } from './utils/exportCsv'
 import type {
   ApiStatus,
   AuthMode,
@@ -196,6 +200,37 @@ function App() {
     }
   }
 
+  async function handleQuickProgress(entry: LibraryEntry, currentPage: number) {
+    if (!token) return
+    setError('')
+    setNotice('')
+    try {
+      const updated = await updateLibraryProgress(entry.id, currentPage, token)
+      setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
+      setNotice(`Progreso de "${entry.book.title}" actualizado a la página ${updated.current_page}.`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el progreso')
+    }
+  }
+
+  async function handleStartReread(entry: LibraryEntry) {
+    if (!token) return
+    setError('')
+    setNotice('')
+    try {
+      const updated = await startLibraryReread(entry.id, token)
+      setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
+      setNotice(`Empezaste la relectura #${updated.re_read_count + 1} de "${entry.book.title}".`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la relectura')
+    }
+  }
+
+  function handleExportCsv() {
+    downloadLibraryCsv(library)
+    setNotice('Biblioteca exportada en formato CSV.')
+  }
+
   async function removeBook(entry: LibraryEntry) {
     if (!token) return
     setError('')
@@ -278,10 +313,15 @@ function App() {
   }
   const existingOpenLibraryIds = new Set(entryIdByOpenLibraryId.keys())
 
+  const rereadEntries = library.filter((entry) => entry.re_read_count > 0)
   const normalizedFilter = libraryQuery.trim().toLowerCase()
   const filteredLibrary = library
     .filter((entry) => {
-      if (statusFilter !== 'all' && entry.status !== statusFilter) return false
+      if (statusFilter === 'rereads') {
+        if (entry.re_read_count === 0) return false
+      } else if (statusFilter !== 'all' && entry.status !== statusFilter) {
+        return false
+      }
       if (!normalizedFilter) return true
       const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
       const authorMatch = entry.book.author_names.some((name) =>
@@ -435,12 +475,23 @@ function App() {
             libraryQuery={libraryQuery}
             sortBy={sortBy}
             counts={counts}
+            rereadCount={rereadEntries.length}
             onStatusFilterChange={setStatusFilter}
             onLibraryQueryChange={setLibraryQuery}
             onSortByChange={setSortBy}
             onUpdateStatus={updateStatus}
+            onQuickProgress={handleQuickProgress}
+            onStartReread={handleStartReread}
+            onExportCsv={handleExportCsv}
             onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
             onRemoveEntry={removeBook}
+          />
+          <RereadingSection
+            entries={rereadEntries}
+            hasFinishedBooks={counts.finished > 0}
+            busy={busy}
+            onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
+            onStartReread={handleStartReread}
           />
           <RecommendationsSection
             items={recommendations}

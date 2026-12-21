@@ -25,7 +25,11 @@ from app.models.library import Library
 from app.models.review import Review
 from app.models.user import User
 from app.schemas.auth import LoginRequest
-from app.schemas.users import UserCreate, UserProfileUpdateRequest
+from app.schemas.users import (
+    UserCreate,
+    UserPasswordChangeRequest,
+    UserProfileUpdateRequest,
+)
 from app.services.auth import AuthService
 from app.services.users import UserService
 from app.utils.jwt import create_access_token, decode_access_token
@@ -337,6 +341,40 @@ class AuthAndUserServiceTests(unittest.TestCase):
         self_view = self.user_service.get_public_profile(self.db, alice, "alice")
         self.assertEqual(self_view.username, "alice")
         self.assertFalse(self_view.is_public)
+
+    def test_change_password_verifies_current_password_and_updates_hash(self):
+        user = self.user_service.create_user(
+            self.db,
+            UserCreate(
+                username="reader",
+                email="reader@example.com",
+                password="old-password-123",
+            ),
+        )
+
+        with self.assertRaises(InvalidCredentialsError):
+            self.user_service.change_password(
+                self.db,
+                user,
+                UserPasswordChangeRequest(
+                    current_password="wrong-password",
+                    new_password="new-password-456",
+                ),
+            )
+
+        self.user_service.change_password(
+            self.db,
+            user,
+            UserPasswordChangeRequest(
+                current_password="old-password-123",
+                new_password="new-password-456",
+            ),
+        )
+        token = self.auth_service.login(
+            self.db,
+            LoginRequest(email="reader@example.com", password="new-password-456"),
+        )
+        self.assertEqual(token.token_type, "bearer")
 
 
 if __name__ == "__main__":

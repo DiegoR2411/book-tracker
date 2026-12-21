@@ -36,6 +36,7 @@ def get_library_book_detail(
 @router.get("", response_model=list[LibraryEntryResponse])
 def list_library(
     reading_status: Annotated[ReadingStatus | None, Query(alias="status")] = None,
+    re_read: bool | None = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
@@ -46,6 +47,7 @@ def list_library(
         db,
         current_user,
         status=reading_status,
+        re_read=re_read,
         limit=limit,
         offset=offset,
     )
@@ -109,6 +111,16 @@ def update_library_dates(
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryEntryResponse:
     return library_service.update_dates(db, current_user, entry_id, request)
+
+
+@router.post("/{entry_id}/reread", response_model=LibraryEntryResponse)
+def start_library_reread(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    return library_service.start_reread(db, current_user, entry_id)
 
 
 @router.post(

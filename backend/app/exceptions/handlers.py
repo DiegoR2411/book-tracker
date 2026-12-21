@@ -12,9 +12,9 @@ from app.exceptions.books import (
     ReadingProgressOutOfRangeError,
 )
 from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
-from app.exceptions.user import (
-    UsernameAlreadyExistsError,
+from app.exceptions.users import (
     EmailAlreadyExistsError,
+    UsernameAlreadyExistsError,
 )
 
 

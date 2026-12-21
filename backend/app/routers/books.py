@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.dependencies.auth import get_current_user
 from app.integrations.open_library import search_books
 from app.models.user import User
-from app.schemas.catalog import BookSearchResponse
+from app.schemas.books import BookSearchResponse
 
 router = APIRouter(prefix="/books", tags=["books"])
 

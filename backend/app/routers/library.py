@@ -6,7 +6,7 @@ from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
 from app.integrations.open_library import get_book
 from app.models.user import User
-from app.schemas.books import (
+from app.schemas.library import (
     AddLibraryBookRequest,
     LibraryBookDetailResponse,
     LibraryEntryResponse,

@@ -17,16 +17,14 @@ from app.models.book_author import BookAuthor
 from app.models.library import Library
 from app.models.review import Review
 from app.models.user import User
-from app.schemas.books import (
-    AddLibraryBookRequest,
-    BookResponse,
+from app.schemas.books import BookResponse, OpenLibraryBook
+from app.schemas.library import (
     LibraryBookDetailResponse,
     LibraryEntryResponse,
-    OpenLibraryBook,
-    ReviewResponse,
     UpdateReadingDatesRequest,
     UpdateReadingStatusRequest,
 )
+from app.schemas.reviews import ReviewResponse
 
 
 class LibraryService:

@@ -1,0 +1,63 @@
+from datetime import date, datetime, timezone
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.enums.reading_status import ReadingStatus
+from app.schemas.books import BookResponse, OpenLibraryId
+from app.schemas.reviews import ReviewResponse
+
+
+class AddLibraryBookRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open_library_id: OpenLibraryId
+
+
+class LibraryEntryResponse(BaseModel):
+    id: int
+    status: ReadingStatus
+    rating: int | None
+    current_page: int
+    re_read_count: int
+    added_at: datetime
+    start_date: date | None
+    finish_date: date | None
+    book: BookResponse
+
+
+class LibraryBookDetailResponse(LibraryEntryResponse):
+    reviews: list[ReviewResponse]
+
+
+class UpdateReadingStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ReadingStatus
+
+
+class UpdateReadingProgressRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_page: int = Field(ge=0, le=1_000_000)
+
+
+class UpdateReadingDatesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date | None
+    finish_date: date | None
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        today = datetime.now(timezone.utc).date()
+        if self.start_date is not None and self.start_date > today:
+            raise ValueError("start_date cannot be in the future")
+        if self.finish_date is not None and self.finish_date > today:
+            raise ValueError("finish_date cannot be in the future")
+        if (
+            self.start_date is not None
+            and self.finish_date is not None
+            and self.finish_date < self.start_date
+        ):
+            raise ValueError("finish_date cannot be before start_date")
+        return self

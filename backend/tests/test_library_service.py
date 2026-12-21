@@ -16,8 +16,8 @@ from app.exceptions.books import (
 from app.models.book import Book
 from app.models.library import Library
 from app.models.user import User
-from app.schemas.books import (
-    OpenLibraryBook,
+from app.schemas.books import OpenLibraryBook
+from app.schemas.library import (
     UpdateReadingDatesRequest,
     UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,

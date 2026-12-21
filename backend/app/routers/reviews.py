@@ -3,18 +3,15 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
+from app.dependencies.reviews import get_review_service
 from app.models.user import User
-from app.schemas.books import ReviewCreateRequest, ReviewResponse, ReviewUpdateRequest
+from app.schemas.reviews import ReviewCreateRequest, ReviewResponse, ReviewUpdateRequest
 from app.services.reviews import ReviewService
 
 router = APIRouter(
     prefix="/books/{book_id}/reviews",
     tags=["reviews"],
 )
-
-
-def get_review_service() -> ReviewService:
-    return ReviewService()
 
 
 @router.get("", response_model=list[ReviewResponse])

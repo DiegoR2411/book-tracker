@@ -7,7 +7,7 @@ from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
 from app.models.book import Book
 from app.models.review import Review
 from app.models.user import User
-from app.schemas.books import ReviewCreateRequest, ReviewResponse, ReviewUpdateRequest
+from app.schemas.reviews import ReviewCreateRequest, ReviewResponse, ReviewUpdateRequest
 
 
 class ReviewService:

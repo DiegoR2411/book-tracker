@@ -12,7 +12,7 @@ from app.models.author import Author
 from app.models.book_author import BookAuthor
 from app.models.library import Library
 from app.models.user import User
-from app.schemas.books import ReviewCreateRequest, ReviewUpdateRequest
+from app.schemas.reviews import ReviewCreateRequest, ReviewUpdateRequest
 from app.services.library import LibraryService
 from app.services.reviews import ReviewService
 

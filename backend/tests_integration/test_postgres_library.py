@@ -14,13 +14,12 @@ from app.models.book import Book
 from app.models.library import Library
 from app.models.review import Review
 from app.models.user import User
-from app.schemas.books import (
-    OpenLibraryBook,
-    ReviewCreateRequest,
-    ReviewUpdateRequest,
+from app.schemas.books import OpenLibraryBook
+from app.schemas.library import (
     UpdateReadingDatesRequest,
     UpdateReadingStatusRequest,
 )
+from app.schemas.reviews import ReviewCreateRequest, ReviewUpdateRequest
 from app.services.library import LibraryService
 from app.services.reviews import ReviewService
 

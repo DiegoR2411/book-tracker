@@ -23,10 +23,7 @@ The application allows users to manage their books and build a personalized read
 - Personal library with per-user reading status
 - Reading progress and start/completion dates
 - Book details and owner-managed reviews
-
-### Planned
-
-- Recommendations
+- Personalized book recommendations (`GET /recommendations`) based on ratings, favorite genre, and reading history
 
 ## Technologies
 
@@ -58,7 +55,7 @@ The application allows users to manage their books and build a personalized read
 - [x] Reading progress and completion dates
 - [x] Book details and reviews
 - [x] User profiles
-- [ ] Recommendations
+- [x] Recommendations
 
 ## Project Status
 
@@ -76,8 +73,9 @@ Current progress:
 - Reading progress and start/completion dates implemented
 - Owner-scoped book details and reviews implemented
 - Editable user profiles, reading statistics, annual reading goals, and public reader profiles implemented
+- Personalized book recommendations implemented (`GET /recommendations`)
 - Initial API endpoints available
-- React frontend for authentication, book search, synopsis previews, personal library filtering/sorting, reading progress, reading dates, book details, reviews, and user profiles implemented
+- React frontend for authentication, book search, synopsis previews, personal library filtering/sorting, reading progress, reading dates, book details, reviews, user profiles, and recommendations implemented
 
 ## Project structure
 
@@ -155,6 +153,9 @@ Authenticated library endpoints:
 - `GET /books/{open_library_id}` returns a preview of an Open Library work
   (including its synopsis, subjects, metadata, and any existing reviews in
   Book Tracker) before adding it to your library.
+- `GET /recommendations` returns personalized Open Library book recommendations
+  (supports optional `limit` query parameter) based on your highly rated
+  authors, favorite genre, and active library, excluding books you already own.
 - `POST /library` adds a book with initial status `want_to_read`; reading dates
   start as `null`, independently of when it was added. Do not send `status` in
   the add request; the `open_library_id` is the only required field.

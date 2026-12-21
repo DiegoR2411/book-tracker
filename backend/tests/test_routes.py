@@ -35,6 +35,7 @@ class RouteContractTests(unittest.TestCase):
             ("PATCH", "/library/{entry_id}/progress"),
             ("PATCH", "/library/{entry_id}/dates"),
             ("DELETE", "/library/{entry_id}"),
+            ("GET", "/recommendations"),
             ("GET", "/books/{book_id}/reviews"),
             ("POST", "/books/{book_id}/reviews"),
             ("PUT", "/books/{book_id}/reviews/{review_id}"),
@@ -64,6 +65,15 @@ class RouteContractTests(unittest.TestCase):
             )
         }
         self.assertTrue({"limit", "offset"}.issubset(review_params))
+
+        recommendation_params = {
+            param["name"]
+            for param in openapi_paths["/recommendations"]["get"].get(
+                "parameters",
+                [],
+            )
+        }
+        self.assertIn("limit", recommendation_params)
 
     def test_health_endpoint_reports_ok_when_database_is_reachable(self):
         engine = create_engine("sqlite://")

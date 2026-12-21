@@ -9,6 +9,7 @@ import {
   searchCatalogBooks,
   updateLibraryStatus,
 } from './api/library'
+import { getRecommendations } from './api/recommendations'
 import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
 import { BookPreviewModal } from './components/BookPreviewModal'
@@ -16,6 +17,7 @@ import { Header } from './components/Header'
 import { LibraryGrid } from './components/LibraryGrid'
 import { ProfileModal } from './components/ProfileModal'
 import type { ProfileTarget } from './components/ProfileModal'
+import { RecommendationsSection } from './components/RecommendationsSection'
 import { SearchResults } from './components/SearchResults'
 import type {
   ApiStatus,
@@ -24,6 +26,7 @@ import type {
   LibrarySort,
   OpenLibraryBook,
   ReadingStatus,
+  RecommendationItem,
   StatusFilter,
   Theme,
   UserProfile,
@@ -50,6 +53,12 @@ function App() {
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
   const [profileTarget, setProfileTarget] = useState<ProfileTarget | null>(null)
+  const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
+  const [recommendationsBasedOn, setRecommendationsBasedOn] = useState<string[]>([])
+  const [recommendationsLoading, setRecommendationsLoading] = useState(() =>
+    Boolean(localStorage.getItem('book-tracker-token')),
+  )
+  const [recommendationsError, setRecommendationsError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -89,6 +98,25 @@ function App() {
         setToken(null)
       })
 
+    getRecommendations(token, 6)
+      .then((response) => {
+        if (!active) return
+        setRecommendations(response.recommendations)
+        setRecommendationsBasedOn(response.based_on)
+        setRecommendationsError('')
+      })
+      .catch((cause: unknown) => {
+        if (!active) return
+        setRecommendationsError(
+          cause instanceof Error
+            ? cause.message
+            : 'No se pudieron cargar las recomendaciones',
+        )
+      })
+      .finally(() => {
+        if (active) setRecommendationsLoading(false)
+      })
+
     return () => {
       active = false
     }
@@ -105,6 +133,7 @@ function App() {
       }
       const session = await loginUser({ email, password })
       localStorage.setItem('book-tracker-token', session.access_token)
+      setRecommendationsLoading(true)
       setToken(session.access_token)
       setPassword('')
     } catch (cause) {
@@ -183,12 +212,35 @@ function App() {
     setNotice(`"${title}" se quitó de tu biblioteca.`)
   }
 
+  async function refreshRecommendations() {
+    if (!token) return
+    setRecommendationsLoading(true)
+    setRecommendationsError('')
+    try {
+      const response = await getRecommendations(token, 6)
+      setRecommendations(response.recommendations)
+      setRecommendationsBasedOn(response.based_on)
+    } catch (cause) {
+      setRecommendationsError(
+        cause instanceof Error
+          ? cause.message
+          : 'No se pudieron cargar las recomendaciones',
+      )
+    } finally {
+      setRecommendationsLoading(false)
+    }
+  }
+
   function signOut() {
     localStorage.removeItem('book-tracker-token')
     setUser(null)
     setLibrary([])
     setToken(null)
     setResults([])
+    setRecommendations([])
+    setRecommendationsBasedOn([])
+    setRecommendationsLoading(false)
+    setRecommendationsError('')
     setSelectedEntryId(null)
     setPreviewBook(null)
     setProfileTarget(null)
@@ -380,6 +432,17 @@ function App() {
             onUpdateStatus={updateStatus}
             onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
             onRemoveEntry={removeBook}
+          />
+          <RecommendationsSection
+            items={recommendations}
+            basedOn={recommendationsBasedOn}
+            loading={recommendationsLoading}
+            error={recommendationsError}
+            existingOpenLibraryIds={existingOpenLibraryIds}
+            busy={busy}
+            onRefresh={refreshRecommendations}
+            onPreviewBook={(book) => setPreviewBook(book)}
+            onAddBook={addBook}
           />
         </section>
       )}

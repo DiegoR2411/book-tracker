@@ -184,6 +184,23 @@ export interface BookPreview {
   reviews: Review[]
 }
 
+export type RecommendationSource =
+  | 'rated_author'
+  | 'favorite_genre'
+  | 'library_author'
+  | 'popular'
+
+export interface RecommendationItem {
+  book: OpenLibraryBook
+  reason: string
+  source: RecommendationSource
+}
+
+export interface RecommendationsResponse {
+  based_on: string[]
+  recommendations: RecommendationItem[]
+}
+
 export const statusLabels: Record<ReadingStatus, string> = {
   want_to_read: 'Pendiente',
   reading: 'Leyendo',

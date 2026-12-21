@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import Float, and_, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -39,7 +39,10 @@ from app.models.user import User
 from app.schemas.books import BookResponse, OpenLibraryBook
 from app.schemas.library import (
     LibraryBookDetailResponse,
+    LibraryCountsResponse,
     LibraryEntryResponse,
+    LibraryPageResponse,
+    LibrarySortOption,
     UpdateReadingDatesRequest,
     UpdateReadingStatusRequest,
 )
@@ -55,14 +58,92 @@ class LibraryService:
         status: ReadingStatus | None = None,
         re_read: bool | None = None,
         shelf_id: int | None = None,
+        query: str | None = None,
+        sort: LibrarySortOption = "recent",
         limit: int | None = None,
         offset: int = 0,
     ) -> list[LibraryEntryResponse]:
+        statement = self._build_filtered_library_query(
+            user=user,
+            status=status,
+            re_read=re_read,
+            shelf_id=shelf_id,
+            query=query,
+            sort=sort,
+        ).options(*_entry_load_options())
+        if offset > 0:
+            statement = statement.offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+        return [_to_response(entry) for entry in db.scalars(statement).all()]
+
+    def list_entries_page(
+        self,
+        db: Session,
+        user: User,
+        status: ReadingStatus | None = None,
+        re_read: bool | None = None,
+        shelf_id: int | None = None,
+        query: str | None = None,
+        sort: LibrarySortOption = "recent",
+        limit: int = 12,
+        offset: int = 0,
+    ) -> LibraryPageResponse:
+        filtered = self._build_filtered_library_query(
+            user=user,
+            status=status,
+            re_read=re_read,
+            shelf_id=shelf_id,
+            query=query,
+            sort=sort,
+        )
+        total = int(
+            db.scalar(
+                select(func.count()).select_from(
+                    filtered.order_by(None).subquery()
+                )
+            )
+            or 0
+        )
+        entries = db.scalars(
+            filtered.options(*_entry_load_options()).offset(offset).limit(limit)
+        ).all()
+
+        counts = self._compute_library_counts(db, user.id)
+        owned_rows = db.execute(
+            select(Library.id, Book.api_id)
+            .join(Book, Book.id == Library.book_id)
+            .where(Library.user_id == user.id, Book.api_id.is_not(None))
+        ).all()
+        owned_open_library_ids = {
+            api_id.removeprefix("openlibrary:"): entry_id
+            for entry_id, api_id in owned_rows
+            if api_id is not None
+        }
+
+        return LibraryPageResponse(
+            items=[_to_response(entry) for entry in entries],
+            total=total,
+            limit=limit,
+            offset=offset,
+            counts=counts,
+            owned_open_library_ids=owned_open_library_ids,
+        )
+
+    def _build_filtered_library_query(
+        self,
+        *,
+        user: User,
+        status: ReadingStatus | None,
+        re_read: bool | None,
+        shelf_id: int | None,
+        query: str | None,
+        sort: LibrarySortOption,
+    ):
         statement = (
             select(Library)
-            .options(*_entry_load_options())
+            .join(Book, Book.id == Library.book_id)
             .where(Library.user_id == user.id)
-            .order_by(Library.added_at.desc(), Library.id.desc())
         )
         if status is not None:
             statement = statement.where(Library.status == status)
@@ -75,11 +156,137 @@ class LibraryService:
                 LibraryShelf,
                 LibraryShelf.library_id == Library.id,
             ).where(LibraryShelf.shelf_id == shelf_id)
-        if offset > 0:
-            statement = statement.offset(offset)
-        if limit is not None:
-            statement = statement.limit(limit)
-        return [_to_response(entry) for entry in db.scalars(statement).all()]
+
+        cleaned_query = query.strip().lower() if query else ""
+        if cleaned_query:
+            pattern = f"%{cleaned_query}%"
+            author_match = (
+                select(BookAuthor.book_id)
+                .join(Author, Author.id == BookAuthor.author_id)
+                .where(func.lower(Author.name).like(pattern))
+            )
+            statement = statement.where(
+                or_(
+                    func.lower(Book.title).like(pattern),
+                    Book.id.in_(author_match),
+                )
+            )
+
+        if sort == "title":
+            statement = statement.order_by(
+                func.lower(Book.title).asc(),
+                Library.id.desc(),
+            )
+        elif sort == "author":
+            primary_author = (
+                select(func.min(func.lower(Author.name)))
+                .join(BookAuthor, BookAuthor.author_id == Author.id)
+                .where(BookAuthor.book_id == Book.id)
+                .correlate(Book)
+                .scalar_subquery()
+            )
+            statement = statement.order_by(
+                func.coalesce(primary_author, "zzz").asc(),
+                func.lower(Book.title).asc(),
+                Library.id.desc(),
+            )
+        elif sort == "progress":
+            progress_ratio = case(
+                (Library.status == ReadingStatus.FINISHED, 1.0),
+                (
+                    and_(Book.total_pages.is_not(None), Book.total_pages > 0),
+                    cast(Library.current_page, Float) / Book.total_pages,
+                ),
+                else_=-1.0,
+            )
+            statement = statement.order_by(
+                progress_ratio.desc(),
+                Library.current_page.desc(),
+                Library.id.desc(),
+            )
+        elif sort == "rating":
+            own_rating = (
+                select(Review.rating)
+                .where(
+                    Review.book_id == Book.id,
+                    Review.user_id == user.id,
+                    Review.rating.is_not(None),
+                )
+                .correlate(Book)
+                .scalar_subquery()
+            )
+            avg_rating = (
+                select(func.avg(Review.rating))
+                .where(
+                    Review.book_id == Book.id,
+                    Review.rating.is_not(None),
+                )
+                .correlate(Book)
+                .scalar_subquery()
+            )
+            statement = statement.order_by(
+                func.coalesce(own_rating, avg_rating, -1.0).desc(),
+                Library.id.desc(),
+            )
+        elif sort == "year":
+            statement = statement.order_by(
+                func.coalesce(Book.publication_year, -9999).desc(),
+                Library.id.desc(),
+            )
+        else:
+            statement = statement.order_by(
+                Library.added_at.desc(),
+                Library.id.desc(),
+            )
+
+        return statement
+
+    def _compute_library_counts(
+        self,
+        db: Session,
+        user_id: int,
+    ) -> LibraryCountsResponse:
+        current_year = datetime.now(timezone.utc).year
+        year_start = date(current_year, 1, 1)
+        year_end = date(current_year, 12, 31)
+
+        rows = db.execute(
+            select(
+                Library.status,
+                Library.current_page,
+                Library.re_read_count,
+                Library.finish_date,
+            ).where(Library.user_id == user_id)
+        ).all()
+
+        status_counts = {status: 0 for status in ReadingStatus}
+        rereads = 0
+        total_pages_read = 0
+        finished_this_year = 0
+
+        for entry_status, current_page, re_read_count, finish_date in rows:
+            status_counts[entry_status] += 1
+            total_pages_read += current_page
+            if re_read_count > 0:
+                rereads += 1
+            if (
+                entry_status == ReadingStatus.FINISHED
+                and finish_date is not None
+                and year_start <= finish_date <= year_end
+            ):
+                finished_this_year += 1
+
+        return LibraryCountsResponse(
+            total=len(rows),
+            want_to_read=status_counts[ReadingStatus.WANT_TO_READ],
+            reading=status_counts[ReadingStatus.READING],
+            finished=status_counts[ReadingStatus.FINISHED],
+            on_hold=status_counts[ReadingStatus.ON_HOLD],
+            dropped=status_counts[ReadingStatus.DROPPED],
+            rereads=rereads,
+            total_pages_read=total_pages_read,
+            finished_this_year=finished_this_year,
+        )
 
     def get_entry_detail(
         self,

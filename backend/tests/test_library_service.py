@@ -575,6 +575,135 @@ class LibraryServiceTests(unittest.TestCase):
         rereads_only = self.service.list_entries(self.db, self.user, re_read=True)
         self.assertEqual([e.id for e in rereads_only], [finished.id])
 
+    def test_list_entries_page_supports_server_search_sorting_pagination_and_counts(self):
+        from app.schemas.reviews import ReviewCreateRequest
+        from app.services.reviews import ReviewService
+
+        dune = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL100W",
+                title="Dune",
+                author_names=["Frank Herbert"],
+                publication_year=1965,
+                total_pages=400,
+            ),
+            status=ReadingStatus.READING,
+        )
+        self.service.update_progress(self.db, self.user, dune.id, 200)
+
+        hobbit = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL200W",
+                title="The Hobbit",
+                author_names=["J. R. R. Tolkien"],
+                publication_year=1937,
+                total_pages=300,
+            ),
+            status=ReadingStatus.FINISHED,
+        )
+        camus = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL300W",
+                title="A Stranger",
+                author_names=["Albert Camus"],
+                publication_year=1942,
+                total_pages=150,
+            ),
+            status=ReadingStatus.WANT_TO_READ,
+        )
+        ReviewService().create(
+            self.db,
+            self.user,
+            dune.book.id,
+            ReviewCreateRequest(rating=5, content="Amazing"),
+        )
+
+        # Page 1 sorted by title (limit=2)
+        page1 = self.service.list_entries_page(
+            self.db,
+            self.user,
+            sort="title",
+            limit=2,
+            offset=0,
+        )
+        self.assertEqual(page1.total, 3)
+        self.assertEqual([e.book.title for e in page1.items], ["A Stranger", "Dune"])
+        self.assertEqual(page1.counts.total, 3)
+        self.assertEqual(page1.counts.reading, 1)
+        self.assertEqual(page1.counts.finished, 1)
+        self.assertEqual(page1.counts.want_to_read, 1)
+        self.assertEqual(page1.counts.total_pages_read, 500)
+        self.assertEqual(page1.counts.finished_this_year, 1)
+        self.assertEqual(
+            page1.owned_open_library_ids,
+            {"OL100W": dune.id, "OL200W": hobbit.id, "OL300W": camus.id},
+        )
+
+        # Page 2 sorted by title
+        page2 = self.service.list_entries_page(
+            self.db,
+            self.user,
+            sort="title",
+            limit=2,
+            offset=2,
+        )
+        self.assertEqual([e.book.title for e in page2.items], ["The Hobbit"])
+
+        # Search by author name
+        by_author = self.service.list_entries_page(
+            self.db,
+            self.user,
+            query="herbert",
+            limit=12,
+            offset=0,
+        )
+        self.assertEqual(by_author.total, 1)
+        self.assertEqual(by_author.items[0].book.title, "Dune")
+        # Library-wide counts remain accurate even when filtered
+        self.assertEqual(by_author.counts.total, 3)
+
+        # Sort by rating puts Dune (5 stars) first
+        by_rating = self.service.list_entries_page(
+            self.db,
+            self.user,
+            sort="rating",
+            limit=12,
+            offset=0,
+        )
+        self.assertEqual(by_rating.items[0].book.title, "Dune")
+
+        # Sort by progress puts The Hobbit (100%) then Dune (50%) then A Stranger (0%)
+        by_progress = self.service.list_entries_page(
+            self.db,
+            self.user,
+            sort="progress",
+            limit=12,
+            offset=0,
+        )
+        self.assertEqual(
+            [e.book.title for e in by_progress.items],
+            ["The Hobbit", "Dune", "A Stranger"],
+        )
+
+        # Sort by year descending puts Dune (1965) -> A Stranger (1942) -> The Hobbit (1937)
+        by_year = self.service.list_entries_page(
+            self.db,
+            self.user,
+            sort="year",
+            limit=12,
+            offset=0,
+        )
+        self.assertEqual(
+            [e.book.title for e in by_year.items],
+            ["Dune", "A Stranger", "The Hobbit"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

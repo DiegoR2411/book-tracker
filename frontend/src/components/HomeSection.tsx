@@ -16,6 +16,8 @@ const CURRENT_YEAR = new Date().getFullYear()
 interface HomeSectionProps {
   user: UserProfile | null
   library: LibraryEntry[]
+  totalLibraryCount?: number
+  finishedThisYearCount?: number
   counts: Record<ReadingStatus, number>
   totalPagesRead: number
   rereadCount: number
@@ -34,6 +36,8 @@ interface HomeSectionProps {
 export function HomeSection({
   user,
   library,
+  totalLibraryCount,
+  finishedThisYearCount,
   counts,
   totalPagesRead,
   rereadCount,
@@ -59,12 +63,15 @@ export function HomeSection({
     .slice(0, 4)
   const topRecommendations = recommendations.slice(0, 3)
 
-  const finishedThisYear = library.filter(
-    (entry) =>
-      entry.status === 'finished' &&
-      entry.finish_date !== null &&
-      entry.finish_date.startsWith(String(CURRENT_YEAR)),
-  ).length
+  const finishedThisYear =
+    finishedThisYearCount ??
+    library.filter(
+      (entry) =>
+        entry.status === 'finished' &&
+        entry.finish_date !== null &&
+        entry.finish_date.startsWith(String(CURRENT_YEAR)),
+    ).length
+  const libraryTotal = totalLibraryCount ?? library.length
 
   const annualGoal = user?.annual_reading_goal ?? null
   const goalPercent =
@@ -346,7 +353,7 @@ export function HomeSection({
 
           <div className="home-stats-grid" aria-label={t('profile.statsAria')}>
             <div className="stat-card">
-              <strong>{library.length}</strong>
+              <strong>{libraryTotal}</strong>
               <span>{t('home.statBooks')}</span>
             </div>
             <div className="stat-card">

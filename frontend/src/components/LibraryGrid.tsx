@@ -48,6 +48,13 @@ function buildPageItems(current: number, total: number): PageItem[] {
 interface LibraryGridProps {
   library: LibraryEntry[]
   filteredLibrary: LibraryEntry[]
+  totalLibraryCount?: number
+  totalFilteredCount?: number
+  currentPage?: number
+  onPageChange?: (page: number) => void
+  viewMode?: LibraryViewMode
+  onViewModeChange?: (mode: LibraryViewMode) => void
+  loading?: boolean
   statusFilter: StatusFilter
   libraryQuery: string
   sortBy: LibrarySort
@@ -73,6 +80,13 @@ interface LibraryGridProps {
 export function LibraryGrid({
   library,
   filteredLibrary,
+  totalLibraryCount,
+  totalFilteredCount,
+  currentPage: controlledPage,
+  onPageChange,
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  loading = false,
   statusFilter,
   libraryQuery,
   sortBy,
@@ -96,10 +110,10 @@ export function LibraryGrid({
 }: LibraryGridProps) {
   const { t, getStatusLabel } = useI18n()
   const topRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<LibraryViewMode>(() =>
+  const [internalViewMode, setInternalViewMode] = useState<LibraryViewMode>(() =>
     localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'compact' ? 'compact' : 'grid',
   )
-  const [page, setPage] = useState(1)
+  const [internalPage, setInternalPage] = useState(1)
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
   const [removingId, setRemovingId] = useState<number | null>(null)
   const [rereadingId, setRereadingId] = useState<number | null>(null)
@@ -111,24 +125,43 @@ export function LibraryGrid({
   const [savingShelf, setSavingShelf] = useState(false)
   const [deletingShelfId, setDeletingShelfId] = useState<number | null>(null)
 
+  const isServerPaginated = totalFilteredCount !== undefined && onPageChange !== undefined
+  const viewMode = controlledViewMode ?? internalViewMode
+  const libraryTotal = totalLibraryCount ?? library.length
+  const filteredTotal = totalFilteredCount ?? filteredLibrary.length
   const pageSize = viewMode === 'compact' ? COMPACT_PAGE_SIZE : GRID_PAGE_SIZE
-  const totalPagesCount = Math.max(1, Math.ceil(filteredLibrary.length / pageSize))
-  const currentPage = Math.min(page, totalPagesCount)
+  const totalPagesCount = Math.max(1, Math.ceil(filteredTotal / pageSize))
+  const activePage = controlledPage ?? internalPage
+  const currentPage = Math.min(Math.max(1, activePage), totalPagesCount)
   const rangeStart = (currentPage - 1) * pageSize
-  const paginatedLibrary = filteredLibrary.slice(rangeStart, rangeStart + pageSize)
-  const showingStart = filteredLibrary.length === 0 ? 0 : rangeStart + 1
-  const showingEnd = Math.min(filteredLibrary.length, rangeStart + pageSize)
+  const paginatedLibrary = isServerPaginated
+    ? filteredLibrary
+    : filteredLibrary.slice(rangeStart, rangeStart + pageSize)
+  const showingStart = filteredTotal === 0 ? 0 : rangeStart + 1
+  const showingEnd = Math.min(filteredTotal, rangeStart + paginatedLibrary.length)
   const pageItems = buildPageItems(currentPage, totalPagesCount)
 
   function handleViewModeChange(nextMode: LibraryViewMode) {
-    setViewMode(nextMode)
-    setPage(1)
+    if (onViewModeChange) {
+      onViewModeChange(nextMode)
+    } else {
+      setInternalViewMode(nextMode)
+    }
+    if (onPageChange) {
+      onPageChange(1)
+    } else {
+      setInternalPage(1)
+    }
     localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode)
   }
 
   function handlePageChange(nextPage: number) {
     const clamped = Math.max(1, Math.min(totalPagesCount, nextPage))
-    setPage(clamped)
+    if (onPageChange) {
+      onPageChange(clamped)
+    } else {
+      setInternalPage(clamped)
+    }
     if (topRef.current && typeof topRef.current.scrollIntoView === 'function') {
       const rect = topRef.current.getBoundingClientRect()
       if (rect.top < 0) {
@@ -138,22 +171,38 @@ export function LibraryGrid({
   }
 
   function handleFilterSelect(filter: StatusFilter) {
-    setPage(1)
+    if (onPageChange) {
+      onPageChange(1)
+    } else {
+      setInternalPage(1)
+    }
     onStatusFilterChange(filter)
   }
 
   function handleQueryChange(value: string) {
-    setPage(1)
+    if (onPageChange) {
+      onPageChange(1)
+    } else {
+      setInternalPage(1)
+    }
     onLibraryQueryChange(value)
   }
 
   function handleSortChange(sort: LibrarySort) {
-    setPage(1)
+    if (onPageChange) {
+      onPageChange(1)
+    } else {
+      setInternalPage(1)
+    }
     onSortByChange(sort)
   }
 
   function handleShelfFilterSelect(shelfId: number | null) {
-    setPage(1)
+    if (onPageChange) {
+      onPageChange(1)
+    } else {
+      setInternalPage(1)
+    }
     onSelectShelf?.(shelfId)
   }
 
@@ -182,6 +231,7 @@ export function LibraryGrid({
   }
 
   function getShelfBookCount(shelf: Shelf): number {
+    if (isServerPaginated) return shelf.book_count
     return library.filter((entry) =>
       (entry.shelves ?? []).some((tag) => tag.id === shelf.id),
     ).length
@@ -309,16 +359,16 @@ export function LibraryGrid({
       <div className="subsection-title collection-title">
         <h3>{t('library.myReads')}</h3>
         <span>
-          {library.length
+          {libraryTotal
             ? t('library.filteredCount', {
-                shown: filteredLibrary.length,
-                total: library.length,
+                shown: filteredTotal,
+                total: libraryTotal,
               })
             : t('library.emptySubtitle')}
         </span>
       </div>
 
-      {library.length > 0 && (
+      {libraryTotal > 0 && (
         <div className="library-toolbar">
           <div className="filter-pills" role="tablist" aria-label={t('library.filterAria')}>
             <button
@@ -328,7 +378,7 @@ export function LibraryGrid({
               className={`filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
               onClick={() => handleFilterSelect('all')}
             >
-              {t('library.filterAll')} <span>{library.length}</span>
+              {t('library.filterAll')} <span>{libraryTotal}</span>
             </button>
             {orderedStatuses.map((status) => (
               <button
@@ -419,7 +469,7 @@ export function LibraryGrid({
         </div>
       )}
 
-      {library.length > 0 && (shelves.length > 0 || onCreateShelf) && (
+      {libraryTotal > 0 && (shelves.length > 0 || onCreateShelf) && (
         <div className="shelves-bar">
           <div className="shelves-bar-row">
             <span className="shelves-bar-label">{t('shelves.label')}</span>
@@ -521,7 +571,7 @@ export function LibraryGrid({
         </div>
       )}
 
-      {library.length === 0 ? (
+      {libraryTotal === 0 ? (
         <div className="empty-library">
           <div className="empty-icon">✳</div>
           <h3>{t('library.emptyTitle')}</h3>
@@ -536,7 +586,7 @@ export function LibraryGrid({
             </button>
           )}
         </div>
-      ) : filteredLibrary.length === 0 ? (
+      ) : filteredTotal === 0 ? (
         <div className="empty-library">
           <h3>{t('library.noMatchTitle')}</h3>
           <p>{t('library.noMatchBody')}</p>
@@ -553,7 +603,7 @@ export function LibraryGrid({
           </button>
         </div>
       ) : viewMode === 'compact' ? (
-        <div className="library-compact-list">
+        <div className={`library-compact-list ${loading ? 'library-page-loading' : ''}`}>
           {paginatedLibrary.map((entry) => {
             const {
               totalPages,
@@ -720,7 +770,7 @@ export function LibraryGrid({
           })}
         </div>
       ) : (
-        <div className="row g-3">
+        <div className={`row g-3 ${loading ? 'library-page-loading' : ''}`}>
           {paginatedLibrary.map((entry) => {
             const {
               totalPages,
@@ -905,7 +955,7 @@ export function LibraryGrid({
             {t('pagination.showing', {
               start: showingStart,
               end: showingEnd,
-              total: filteredLibrary.length,
+              total: filteredTotal,
             })}
           </span>
           <div className="pagination-controls">

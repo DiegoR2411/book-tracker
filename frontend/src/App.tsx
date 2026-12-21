@@ -11,6 +11,7 @@ import { getCommunityOverview } from './api/community'
 import {
   addLibraryBook,
   listLibraryEntries,
+  listLibraryPage,
   removeLibraryEntry,
   searchCatalogBooks,
   startLibraryReread,
@@ -40,8 +41,10 @@ import type {
   AppPage,
   AuthMode,
   CommunityOverview,
+  LibraryCounts,
   LibraryEntry,
   LibrarySort,
+  LibraryViewMode,
   OpenLibraryBook,
   ReadingStatus,
   RecommendationItem,
@@ -66,6 +69,20 @@ const GENRE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'classics', labelKey: 'genre.classics' },
   { value: 'biography', labelKey: 'genre.biography' },
 ]
+
+const EMPTY_LIBRARY_COUNTS: LibraryCounts = {
+  total: 0,
+  want_to_read: 0,
+  reading: 0,
+  finished: 0,
+  on_hold: 0,
+  dropped: 0,
+  rereads: 0,
+  total_pages_read: 0,
+  finished_this_year: 0,
+}
+
+const VIEW_MODE_STORAGE_KEY = 'book-tracker-view-mode'
 
 function readResetTokenFromUrl(): string {
   const params = new URLSearchParams(window.location.search)
@@ -92,11 +109,23 @@ function App() {
   const [query, setQuery] = useState('')
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null)
   const [results, setResults] = useState<OpenLibraryBook[]>([])
-  const [library, setLibrary] = useState<LibraryEntry[]>([])
+  const [libraryPageItems, setLibraryPageItems] = useState<LibraryEntry[]>([])
+  const [libraryFilteredTotal, setLibraryFilteredTotal] = useState(0)
+  const [libraryCounts, setLibraryCounts] = useState<LibraryCounts>(EMPTY_LIBRARY_COUNTS)
+  const [ownedOpenLibraryIds, setOwnedOpenLibraryIds] = useState<Record<string, number>>({})
+  const [homeEntries, setHomeEntries] = useState<LibraryEntry[]>([])
+  const [rereadEntries, setRereadEntries] = useState<LibraryEntry[]>([])
+  const [libraryPage, setLibraryPage] = useState(1)
+  const [libraryViewMode, setLibraryViewMode] = useState<LibraryViewMode>(() =>
+    localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'compact' ? 'compact' : 'grid',
+  )
+  const [libraryLoading, setLibraryLoading] = useState(false)
+  const [libraryRevision, setLibraryRevision] = useState(0)
   const [shelves, setShelves] = useState<Shelf[]>([])
   const [selectedShelfId, setSelectedShelfId] = useState<number | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
+  const [debouncedLibraryQuery, setDebouncedLibraryQuery] = useState('')
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
   const [activePage, setActivePage] = useState<AppPage>('community')
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('home')
@@ -139,11 +168,23 @@ function App() {
   }, [])
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedLibraryQuery(libraryQuery)
+    }, 220)
+    return () => window.clearTimeout(timer)
+  }, [libraryQuery])
+
+  useEffect(() => {
     setSessionHandlers({
       onRefreshed: (nextAccessToken) => setToken(nextAccessToken),
       onExpired: () => {
         setUser(null)
-        setLibrary([])
+        setLibraryPageItems([])
+        setLibraryFilteredTotal(0)
+        setLibraryCounts(EMPTY_LIBRARY_COUNTS)
+        setOwnedOpenLibraryIds({})
+        setHomeEntries([])
+        setRereadEntries([])
         setShelves([])
         setToken(null)
       },
@@ -155,19 +196,24 @@ function App() {
     if (!token) return
 
     let active = true
-    Promise.all([getCurrentUser(token), listLibraryEntries(token), listShelves(token)])
-      .then(([profile, entries, userShelves]) => {
+    Promise.all([getCurrentUser(token), listShelves(token)])
+      .then(([profile, userShelves]) => {
         if (!active) return
         setUser(profile)
-        setLibrary(entries)
         setShelves(userShelves)
       })
       .catch((cause: unknown) => {
         if (!active) return
         setError(cause instanceof Error ? cause.message : t('feedback.loadAccountError'))
-        localStorage.removeItem('book-tracker-token')
+        localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
+        localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
         setUser(null)
-        setLibrary([])
+        setLibraryPageItems([])
+        setLibraryFilteredTotal(0)
+        setLibraryCounts(EMPTY_LIBRARY_COUNTS)
+        setOwnedOpenLibraryIds({})
+        setHomeEntries([])
+        setRereadEntries([])
         setShelves([])
         setToken(null)
       })
@@ -210,6 +256,80 @@ function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
+
+  useEffect(() => {
+    if (!token) return
+
+    let active = true
+    const pageSize = libraryViewMode === 'compact' ? 20 : 12
+    const offset = (libraryPage - 1) * pageSize
+
+    listLibraryPage(token, {
+      status:
+        statusFilter !== 'all' && statusFilter !== 'rereads'
+          ? statusFilter
+          : undefined,
+      re_read: statusFilter === 'rereads' ? true : undefined,
+      shelf_id: selectedShelfId,
+      q: debouncedLibraryQuery,
+      sort: sortBy,
+      limit: pageSize,
+      offset,
+    })
+      .then((pageResponse) => {
+        if (!active) return
+        setLibraryPageItems(pageResponse.items)
+        setLibraryFilteredTotal(pageResponse.total)
+        setLibraryCounts(pageResponse.counts)
+        setOwnedOpenLibraryIds(pageResponse.owned_open_library_ids)
+        const maxPages = Math.max(1, Math.ceil(pageResponse.total / pageSize))
+        if (libraryPage > maxPages) {
+          setLibraryPage(maxPages)
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!active) return
+        setError(cause instanceof Error ? cause.message : t('feedback.loadAccountError'))
+      })
+      .finally(() => {
+        if (active) setLibraryLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    token,
+    statusFilter,
+    selectedShelfId,
+    debouncedLibraryQuery,
+    sortBy,
+    libraryPage,
+    libraryViewMode,
+    libraryRevision,
+  ])
+
+  useEffect(() => {
+    if (!token) return
+
+    let active = true
+    Promise.all([
+      listLibraryEntries(token, { status: 'reading', limit: 20 }),
+      listLibraryEntries(token, { status: 'want_to_read', limit: 4 }),
+      listLibraryEntries(token, { re_read: true, limit: 50 }),
+    ])
+      .then(([reading, upNext, rereads]) => {
+        if (!active) return
+        setHomeEntries([...reading, ...upNext])
+        setRereadEntries(rereads)
+      })
+      .catch(() => undefined)
+
+    return () => {
+      active = false
+    }
+  }, [token, libraryRevision])
 
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -276,6 +396,16 @@ function App() {
     await runCatalogSearch(query, genreValue)
   }
 
+  function triggerLibraryRefresh() {
+    setLibraryLoading(true)
+    setLibraryRevision((current) => current + 1)
+    if (token) {
+      void listShelves(token)
+        .then(setShelves)
+        .catch(() => undefined)
+    }
+  }
+
   async function addBook(
     book: OpenLibraryBook,
     status: ReadingStatus = 'want_to_read',
@@ -287,8 +417,7 @@ function App() {
     setNotice('')
     try {
       await addLibraryBook(book.open_library_id, token, status, totalPages)
-      const entries = await listLibraryEntries(token)
-      setLibrary(entries)
+      triggerLibraryRefresh()
       setPendingAddBook(null)
       setNotice(
         t('feedback.bookAdded', {
@@ -307,8 +436,8 @@ function App() {
     if (!token) return
     setError('')
     try {
-      const updated = await updateLibraryStatus(entry.id, status, token)
-      setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
+      await updateLibraryStatus(entry.id, status, token)
+      triggerLibraryRefresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('feedback.statusError'))
     }
@@ -320,7 +449,7 @@ function App() {
     setNotice('')
     try {
       const updated = await updateLibraryProgress(entry.id, currentPage, token)
-      setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
+      triggerLibraryRefresh()
       setNotice(
         t('feedback.progressUpdated', {
           title: entry.book.title,
@@ -338,7 +467,7 @@ function App() {
     setNotice('')
     try {
       const updated = await startLibraryReread(entry.id, token)
-      setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
+      triggerLibraryRefresh()
       setNotice(
         t('feedback.rereadStarted', {
           cycle: updated.re_read_count + 1,
@@ -350,9 +479,16 @@ function App() {
     }
   }
 
-  function handleExportCsv() {
-    downloadLibraryCsv(library)
-    setNotice(t('feedback.csvExported'))
+  async function handleExportCsv() {
+    if (!token) return
+    setError('')
+    try {
+      const allEntries = await listLibraryEntries(token)
+      downloadLibraryCsv(allEntries)
+      setNotice(t('feedback.csvExported'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('feedback.loadAccountError'))
+    }
   }
 
   async function handleCreateShelf(name: string, color: string): Promise<Shelf | null> {
@@ -380,12 +516,7 @@ function App() {
       await deleteShelf(shelf.id, token)
       setShelves((current) => current.filter((item) => item.id !== shelf.id))
       setSelectedShelfId((current) => (current === shelf.id ? null : current))
-      setLibrary((current) =>
-        current.map((entry) => ({
-          ...entry,
-          shelves: (entry.shelves ?? []).filter((tag) => tag.id !== shelf.id),
-        })),
-      )
+      triggerLibraryRefresh()
       setNotice(t('shelves.deleted', { name: shelf.name }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('shelves.deleteError'))
@@ -398,21 +529,21 @@ function App() {
     setNotice('')
     try {
       await removeLibraryEntry(entry.id, token)
-      setLibrary((current) => current.filter((item) => item.id !== entry.id))
       setSelectedEntryId((current) => (current === entry.id ? null : current))
+      triggerLibraryRefresh()
       setNotice(t('feedback.bookRemoved', { title: entry.book.title }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('feedback.bookRemoveError'))
     }
   }
 
-  function handleEntryUpdated(updated: LibraryEntry) {
-    setLibrary((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+  function handleEntryUpdated(_updated: LibraryEntry) {
+    triggerLibraryRefresh()
   }
 
-  function handleEntryRemovedFromModal(entryId: number, title: string) {
-    setLibrary((current) => current.filter((item) => item.id !== entryId))
+  function handleEntryRemovedFromModal(_entryId: number, title: string) {
     setSelectedEntryId(null)
+    triggerLibraryRefresh()
     setNotice(t('feedback.bookRemoved', { title }))
   }
 
@@ -457,7 +588,13 @@ function App() {
     localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
     localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
     setUser(null)
-    setLibrary([])
+    setLibraryPageItems([])
+    setLibraryFilteredTotal(0)
+    setLibraryCounts(EMPTY_LIBRARY_COUNTS)
+    setOwnedOpenLibraryIds({})
+    setHomeEntries([])
+    setRereadEntries([])
+    setLibraryPage(1)
     setShelves([])
     setSelectedShelfId(null)
     setToken(null)
@@ -477,6 +614,7 @@ function App() {
     setProfileTarget(null)
     setStatusFilter('all')
     setLibraryQuery('')
+    setDebouncedLibraryQuery('')
     setSortBy('recent')
     setActivePage('community')
     setActiveTab('home')
@@ -484,73 +622,19 @@ function App() {
     setNotice('')
   }
 
-  const counts = library.reduce(
-    (total, entry) => {
-      total[entry.status] += 1
-      return total
-    },
-    { want_to_read: 0, reading: 0, finished: 0, dropped: 0, on_hold: 0 },
-  )
-
-  const totalPagesRead = library.reduce((sum, entry) => sum + entry.current_page, 0)
-
-  const entryIdByOpenLibraryId = new Map<string, number>()
-  for (const entry of library) {
-    if (entry.book.open_library_id) {
-      entryIdByOpenLibraryId.set(entry.book.open_library_id, entry.id)
-    }
+  const counts: Record<ReadingStatus, number> = {
+    want_to_read: libraryCounts.want_to_read,
+    reading: libraryCounts.reading,
+    finished: libraryCounts.finished,
+    dropped: libraryCounts.dropped,
+    on_hold: libraryCounts.on_hold,
   }
-  const existingOpenLibraryIds = new Set(entryIdByOpenLibraryId.keys())
+  const totalPagesRead = libraryCounts.total_pages_read
 
-  const rereadEntries = library.filter((entry) => entry.re_read_count > 0)
-  const normalizedFilter = libraryQuery.trim().toLowerCase()
-  const filteredLibrary = library
-    .filter((entry) => {
-      if (statusFilter === 'rereads') {
-        if (entry.re_read_count === 0) return false
-      } else if (statusFilter !== 'all' && entry.status !== statusFilter) {
-        return false
-      }
-      if (
-        selectedShelfId !== null &&
-        !(entry.shelves ?? []).some((tag) => tag.id === selectedShelfId)
-      ) {
-        return false
-      }
-      if (!normalizedFilter) return true
-      const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
-      const authorMatch = entry.book.author_names.some((name) =>
-        name.toLowerCase().includes(normalizedFilter),
-      )
-      return titleMatch || authorMatch
-    })
-    .slice()
-    .sort((a, b) => {
-      switch (sortBy) {
-        case 'title':
-          return a.book.title.localeCompare(b.book.title, locale)
-        case 'author':
-          return (a.book.author_names[0] ?? 'zzz').localeCompare(
-            b.book.author_names[0] ?? 'zzz',
-            locale,
-          )
-        case 'progress': {
-          const pctA = a.book.total_pages ? a.current_page / a.book.total_pages : -1
-          const pctB = b.book.total_pages ? b.current_page / b.book.total_pages : -1
-          return pctB - pctA || b.current_page - a.current_page
-        }
-        case 'rating': {
-          const rA = a.user_rating ?? a.book.average_rating ?? -1
-          const rB = b.user_rating ?? b.book.average_rating ?? -1
-          return rB - rA
-        }
-        case 'year':
-          return (b.book.publication_year ?? -9999) - (a.book.publication_year ?? -9999)
-        case 'recent':
-        default:
-          return 0
-      }
-    })
+  const entryIdByOpenLibraryId = new Map<string, number>(
+    Object.entries(ownedOpenLibraryIds),
+  )
+  const existingOpenLibraryIds = new Set(entryIdByOpenLibraryId.keys())
 
   function renderCatalogSearch() {
     const canSubmit = query.trim().length >= 2 || selectedGenre !== null
@@ -604,7 +688,7 @@ function App() {
         theme={theme}
         user={user}
         activePage={activePage}
-        libraryCount={library.length}
+        libraryCount={libraryCounts.total}
         onNavigatePage={(page) => {
           setActivePage(page)
           if (page === 'community' && token) {
@@ -704,7 +788,7 @@ function App() {
               <h2>
                 {t('library.heading')}
                 <span className="heading-count">
-                  {library.length.toString().padStart(2, '0')}
+                  {libraryCounts.total.toString().padStart(2, '0')}
                 </span>
               </h2>
             </div>
@@ -770,7 +854,7 @@ function App() {
               onClick={() => setActiveTab('library')}
             >
               <span>{t('tabs.library')}</span>
-              <span className="section-tab-count">{library.length}</span>
+              <span className="section-tab-count">{libraryCounts.total}</span>
             </button>
             <button
               type="button"
@@ -782,7 +866,7 @@ function App() {
               onClick={() => setActiveTab('rereads')}
             >
               <span>{t('tabs.rereads')}</span>
-              <span className="section-tab-count">{rereadEntries.length}</span>
+              <span className="section-tab-count">{libraryCounts.rereads}</span>
             </button>
             <button
               type="button"
@@ -811,10 +895,12 @@ function App() {
             >
               <HomeSection
                 user={user}
-                library={library}
+                library={homeEntries}
+                totalLibraryCount={libraryCounts.total}
+                finishedThisYearCount={libraryCounts.finished_this_year}
                 counts={counts}
                 totalPagesRead={totalPagesRead}
-                rereadCount={rereadEntries.length}
+                rereadCount={libraryCounts.rereads}
                 recommendations={recommendations}
                 existingOpenLibraryIds={existingOpenLibraryIds}
                 busy={busy}
@@ -837,27 +923,49 @@ function App() {
               className="section-tab-panel"
             >
               <LibraryGrid
-                library={library}
-                filteredLibrary={filteredLibrary}
+                library={libraryPageItems}
+                filteredLibrary={libraryPageItems}
+                totalLibraryCount={libraryCounts.total}
+                totalFilteredCount={libraryFilteredTotal}
+                currentPage={libraryPage}
+                onPageChange={(nextPage) => {
+                  setLibraryLoading(true)
+                  setLibraryPage(nextPage)
+                }}
+                viewMode={libraryViewMode}
+                onViewModeChange={(nextMode) => {
+                  setLibraryLoading(true)
+                  setLibraryViewMode(nextMode)
+                }}
+                loading={libraryLoading}
                 statusFilter={statusFilter}
                 libraryQuery={libraryQuery}
                 sortBy={sortBy}
                 counts={counts}
-                rereadCount={rereadEntries.length}
+                rereadCount={libraryCounts.rereads}
                 shelves={shelves}
                 selectedShelfId={selectedShelfId}
-                onSelectShelf={setSelectedShelfId}
+                onSelectShelf={(shelfId) => {
+                  setLibraryLoading(true)
+                  setSelectedShelfId(shelfId)
+                }}
                 onCreateShelf={async (name, color) => {
                   await handleCreateShelf(name, color)
                 }}
                 onDeleteShelf={handleDeleteShelf}
-                onStatusFilterChange={setStatusFilter}
+                onStatusFilterChange={(filter) => {
+                  setLibraryLoading(true)
+                  setStatusFilter(filter)
+                }}
                 onLibraryQueryChange={setLibraryQuery}
-                onSortByChange={setSortBy}
+                onSortByChange={(sort) => {
+                  setLibraryLoading(true)
+                  setSortBy(sort)
+                }}
                 onUpdateStatus={updateStatus}
                 onQuickProgress={handleQuickProgress}
                 onStartReread={handleStartReread}
-                onExportCsv={handleExportCsv}
+                onExportCsv={() => void handleExportCsv()}
                 onOpenImportCsv={() => setImportingCsv(true)}
                 onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
                 onRemoveEntry={removeBook}
@@ -970,12 +1078,7 @@ function App() {
           token={token}
           onClose={() => setImportingCsv(false)}
           onImported={async (summary) => {
-            const [entries, userShelves] = await Promise.all([
-              listLibraryEntries(token),
-              listShelves(token),
-            ])
-            setLibrary(entries)
-            setShelves(userShelves)
+            triggerLibraryRefresh()
             if (summary.imported > 0) {
               setNotice(t('import.feedbackNotice', { count: summary.imported }))
             }

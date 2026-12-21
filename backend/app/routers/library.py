@@ -15,6 +15,8 @@ from app.schemas.library import (
     AddLibraryBookRequest,
     LibraryBookDetailResponse,
     LibraryEntryResponse,
+    LibraryPageResponse,
+    LibrarySortOption,
     UpdateReadingDatesRequest,
     UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,
@@ -45,6 +47,32 @@ def import_library_csv(
     return LibraryImportService().import_csv(db, current_user, request)
 
 
+@router.get("/page", response_model=LibraryPageResponse)
+def list_library_page(
+    reading_status: Annotated[ReadingStatus | None, Query(alias="status")] = None,
+    re_read: bool | None = None,
+    shelf_id: Annotated[int | None, Query(ge=1)] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: LibrarySortOption = "recent",
+    limit: Annotated[int, Query(ge=1, le=100)] = 12,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryPageResponse:
+    return library_service.list_entries_page(
+        db,
+        current_user,
+        status=reading_status,
+        re_read=re_read,
+        shelf_id=shelf_id,
+        query=q,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @router.get("/{entry_id}", response_model=LibraryBookDetailResponse)
 def get_library_book_detail(
     entry_id: int,
@@ -60,6 +88,8 @@ def list_library(
     reading_status: Annotated[ReadingStatus | None, Query(alias="status")] = None,
     re_read: bool | None = None,
     shelf_id: Annotated[int | None, Query(ge=1)] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: LibrarySortOption = "recent",
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
@@ -72,6 +102,8 @@ def list_library(
         status=reading_status,
         re_read=re_read,
         shelf_id=shelf_id,
+        query=q,
+        sort=sort,
         limit=limit,
         offset=offset,
     )

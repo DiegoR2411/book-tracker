@@ -1594,6 +1594,11 @@
   gap: 10px;
 }
 
+.library-page-loading {
+  opacity: .58;
+  transition: opacity .15s ease;
+}
+
 .compact-book-row {
   display: grid;
   grid-template-columns: auto minmax(200px, 1.4fr) minmax(170px, 1fr) minmax(195px, auto);

@@ -36,6 +36,7 @@ class RouteContractTests(unittest.TestCase):
             ("GET", "/community"),
             ("GET", "/community/browse"),
             ("GET", "/library"),
+            ("GET", "/library/page"),
             ("POST", "/library"),
             ("POST", "/library/import"),
             ("GET", "/library/{entry_id}"),
@@ -75,7 +76,9 @@ class RouteContractTests(unittest.TestCase):
             param["name"] for param in openapi_paths["/library"]["get"].get("parameters", [])
         }
         self.assertTrue(
-            {"status", "re_read", "shelf_id", "limit", "offset"}.issubset(library_params)
+            {"status", "re_read", "shelf_id", "q", "sort", "limit", "offset"}.issubset(
+                library_params
+            )
         )
 
         review_params = {

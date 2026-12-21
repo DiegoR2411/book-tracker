@@ -3,6 +3,8 @@ import type {
   CsvImportSummary,
   LibraryBookDetail,
   LibraryEntry,
+  LibraryPageResponse,
+  LibrarySort,
   ReadingStatus,
   SearchResponse,
 } from '../types/api'
@@ -32,10 +34,70 @@ export function getCatalogBookPreview(
 
 export function listLibraryEntries(
   token: string,
-  status?: ReadingStatus,
+  options?:
+    | ReadingStatus
+    | {
+        status?: ReadingStatus
+        re_read?: boolean
+        shelf_id?: number
+        q?: string
+        sort?: LibrarySort
+        limit?: number
+        offset?: number
+      },
 ): Promise<LibraryEntry[]> {
-  const params = status ? `?status=${encodeURIComponent(status)}` : ''
-  return apiRequest<LibraryEntry[]>(`/library${params}`, {}, token)
+  const params = new URLSearchParams()
+  if (typeof options === 'string') {
+    params.set('status', options)
+  } else if (options) {
+    if (options.status) params.set('status', options.status)
+    if (options.re_read !== undefined) params.set('re_read', String(options.re_read))
+    if (options.shelf_id !== undefined) params.set('shelf_id', String(options.shelf_id))
+    if (options.q && options.q.trim()) params.set('q', options.q.trim())
+    if (options.sort) params.set('sort', options.sort)
+    if (options.limit !== undefined) params.set('limit', String(options.limit))
+    if (options.offset !== undefined && options.offset > 0) {
+      params.set('offset', String(options.offset))
+    }
+  }
+  const queryString = params.toString()
+  return apiRequest<LibraryEntry[]>(
+    `/library${queryString ? `?${queryString}` : ''}`,
+    {},
+    token,
+  )
+}
+
+export function listLibraryPage(
+  token: string,
+  options: {
+    status?: ReadingStatus
+    re_read?: boolean
+    shelf_id?: number | null
+    q?: string
+    sort?: LibrarySort
+    limit?: number
+    offset?: number
+  } = {},
+): Promise<LibraryPageResponse> {
+  const params = new URLSearchParams()
+  if (options.status) params.set('status', options.status)
+  if (options.re_read !== undefined) params.set('re_read', String(options.re_read))
+  if (options.shelf_id !== undefined && options.shelf_id !== null) {
+    params.set('shelf_id', String(options.shelf_id))
+  }
+  if (options.q && options.q.trim()) params.set('q', options.q.trim())
+  if (options.sort) params.set('sort', options.sort)
+  if (options.limit !== undefined) params.set('limit', String(options.limit))
+  if (options.offset !== undefined && options.offset > 0) {
+    params.set('offset', String(options.offset))
+  }
+  const queryString = params.toString()
+  return apiRequest<LibraryPageResponse>(
+    `/library/page${queryString ? `?${queryString}` : ''}`,
+    {},
+    token,
+  )
 }
 
 export function getLibraryEntryDetail(

@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -6,6 +7,8 @@ from app.enums.reading_status import ReadingStatus
 from app.schemas.books import BookResponse, OpenLibraryId
 from app.schemas.reviews import ReviewResponse
 from app.schemas.shelves import ReadingNoteResponse, ShelfTagResponse
+
+LibrarySortOption = Literal["recent", "title", "author", "progress", "rating", "year"]
 
 
 class AddLibraryBookRequest(BaseModel):
@@ -32,6 +35,27 @@ class LibraryEntryResponse(BaseModel):
 class LibraryBookDetailResponse(LibraryEntryResponse):
     reviews: list[ReviewResponse]
     notes: list[ReadingNoteResponse] = Field(default_factory=list)
+
+
+class LibraryCountsResponse(BaseModel):
+    total: int
+    want_to_read: int
+    reading: int
+    finished: int
+    on_hold: int
+    dropped: int
+    rereads: int
+    total_pages_read: int
+    finished_this_year: int
+
+
+class LibraryPageResponse(BaseModel):
+    items: list[LibraryEntryResponse]
+    total: int
+    limit: int
+    offset: int
+    counts: LibraryCountsResponse
+    owned_open_library_ids: dict[str, int] = Field(default_factory=dict)
 
 
 class UpdateReadingStatusRequest(BaseModel):

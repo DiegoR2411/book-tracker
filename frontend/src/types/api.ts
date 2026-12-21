@@ -205,6 +205,27 @@ export interface LibraryBookDetail extends LibraryEntry {
   notes?: ReadingNote[]
 }
 
+export interface LibraryCounts {
+  total: number
+  want_to_read: number
+  reading: number
+  finished: number
+  on_hold: number
+  dropped: number
+  rereads: number
+  total_pages_read: number
+  finished_this_year: number
+}
+
+export interface LibraryPageResponse {
+  items: LibraryEntry[]
+  total: number
+  limit: number
+  offset: number
+  counts: LibraryCounts
+  owned_open_library_ids: Record<string, number>
+}
+
 export interface BookPreview {
   open_library_id: string
   title: string

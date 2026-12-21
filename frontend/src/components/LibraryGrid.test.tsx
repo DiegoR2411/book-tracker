@@ -244,4 +244,42 @@ describe('LibraryGrid', () => {
     await user.click(screen.getByRole('button', { name: 'Eliminar estantería Favoritos' }))
     expect(onDeleteShelf).toHaveBeenCalledWith(shelf)
   })
+
+  it('supports server-controlled pagination mode with totalFilteredCount and onPageChange', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+
+    render(
+      <LibraryGrid
+        library={[finishedEntry, readingEntry]}
+        filteredLibrary={[finishedEntry, readingEntry]}
+        totalLibraryCount={30}
+        totalFilteredCount={25}
+        currentPage={1}
+        onPageChange={onPageChange}
+        viewMode="grid"
+        onViewModeChange={vi.fn()}
+        statusFilter="all"
+        libraryQuery=""
+        sortBy="recent"
+        counts={{ want_to_read: 10, reading: 10, finished: 10, on_hold: 0, dropped: 0 }}
+        rereadCount={2}
+        onStatusFilterChange={vi.fn()}
+        onLibraryQueryChange={vi.fn()}
+        onSortByChange={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        onQuickProgress={vi.fn().mockResolvedValue(undefined)}
+        onStartReread={vi.fn().mockResolvedValue(undefined)}
+        onExportCsv={vi.fn()}
+        onSelectEntry={vi.fn()}
+        onRemoveEntry={vi.fn().mockResolvedValue(undefined)}
+      />,
+    )
+
+    expect(screen.getByText('25 de 30 libros')).toBeInTheDocument()
+    expect(screen.getByText('Mostrando 1–2 de 25 libros')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Siguiente →' }))
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
 })

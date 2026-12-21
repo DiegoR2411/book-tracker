@@ -23,8 +23,7 @@ import type { ProfileTarget } from './components/ProfileModal'
 import { RecommendationsSection } from './components/RecommendationsSection'
 import { RereadingSection } from './components/RereadingSection'
 import { SearchResults } from './components/SearchResults'
-import { statusLabels } from './types/api'
-import { downloadLibraryCsv } from './utils/exportCsv'
+import { useI18n } from './i18n/useI18n'
 import type {
   ApiStatus,
   AuthMode,
@@ -37,9 +36,11 @@ import type {
   Theme,
   UserProfile,
 } from './types/api'
+import { downloadLibraryCsv } from './utils/exportCsv'
 import './App.css'
 
 function App() {
+  const { locale, t, getStatusLabel } = useI18n()
   const [token, setToken] = useState(() => localStorage.getItem('book-tracker-token'))
   const [theme, setTheme] = useState<Theme>(() =>
     localStorage.getItem('book-tracker-theme') === 'dark' ? 'dark' : 'light',
@@ -98,7 +99,7 @@ function App() {
       })
       .catch((cause: unknown) => {
         if (!active) return
-        setError(cause instanceof Error ? cause.message : 'No se pudo cargar tu cuenta')
+        setError(cause instanceof Error ? cause.message : t('feedback.loadAccountError'))
         localStorage.removeItem('book-tracker-token')
         setUser(null)
         setLibrary([])
@@ -115,9 +116,7 @@ function App() {
       .catch((cause: unknown) => {
         if (!active) return
         setRecommendationsError(
-          cause instanceof Error
-            ? cause.message
-            : 'No se pudieron cargar las recomendaciones',
+          cause instanceof Error ? cause.message : t('feedback.recommendationsError'),
         )
       })
       .finally(() => {
@@ -127,6 +126,7 @@ function App() {
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
@@ -144,7 +144,7 @@ function App() {
       setToken(session.access_token)
       setPassword('')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo iniciar sesión')
+      setError(cause instanceof Error ? cause.message : t('feedback.loginError'))
     } finally {
       setBusy(false)
     }
@@ -159,9 +159,9 @@ function App() {
     try {
       const response = await searchCatalogBooks(query, token)
       setResults(response.results)
-      if (response.results.length === 0) setNotice('No encontramos libros con esa búsqueda.')
+      if (response.results.length === 0) setNotice(t('feedback.searchEmpty'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo buscar')
+      setError(cause instanceof Error ? cause.message : t('feedback.searchError'))
     } finally {
       setBusy(false)
     }
@@ -181,9 +181,14 @@ function App() {
       const entries = await listLibraryEntries(token)
       setLibrary(entries)
       setPendingAddBook(null)
-      setNotice(`"${book.title}" se agregó como ${statusLabels[status].toLowerCase()}.`)
+      setNotice(
+        t('feedback.bookAdded', {
+          title: book.title,
+          status: getStatusLabel(status).toLowerCase(),
+        }),
+      )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo agregar el libro')
+      setError(cause instanceof Error ? cause.message : t('feedback.bookAddError'))
     } finally {
       setBusy(false)
     }
@@ -196,7 +201,7 @@ function App() {
       const updated = await updateLibraryStatus(entry.id, status, token)
       setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el estado')
+      setError(cause instanceof Error ? cause.message : t('feedback.statusError'))
     }
   }
 
@@ -207,9 +212,14 @@ function App() {
     try {
       const updated = await updateLibraryProgress(entry.id, currentPage, token)
       setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
-      setNotice(`Progreso de "${entry.book.title}" actualizado a la página ${updated.current_page}.`)
+      setNotice(
+        t('feedback.progressUpdated', {
+          title: entry.book.title,
+          page: updated.current_page,
+        }),
+      )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el progreso')
+      setError(cause instanceof Error ? cause.message : t('feedback.progressError'))
     }
   }
 
@@ -220,15 +230,20 @@ function App() {
     try {
       const updated = await startLibraryReread(entry.id, token)
       setLibrary((current) => current.map((item) => (item.id === entry.id ? updated : item)))
-      setNotice(`Empezaste la relectura #${updated.re_read_count + 1} de "${entry.book.title}".`)
+      setNotice(
+        t('feedback.rereadStarted', {
+          cycle: updated.re_read_count + 1,
+          title: entry.book.title,
+        }),
+      )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la relectura')
+      setError(cause instanceof Error ? cause.message : t('feedback.rereadError'))
     }
   }
 
   function handleExportCsv() {
     downloadLibraryCsv(library)
-    setNotice('Biblioteca exportada en formato CSV.')
+    setNotice(t('feedback.csvExported'))
   }
 
   async function removeBook(entry: LibraryEntry) {
@@ -239,9 +254,9 @@ function App() {
       await removeLibraryEntry(entry.id, token)
       setLibrary((current) => current.filter((item) => item.id !== entry.id))
       setSelectedEntryId((current) => (current === entry.id ? null : current))
-      setNotice(`"${entry.book.title}" se quitó de tu biblioteca.`)
+      setNotice(t('feedback.bookRemoved', { title: entry.book.title }))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo quitar el libro')
+      setError(cause instanceof Error ? cause.message : t('feedback.bookRemoveError'))
     }
   }
 
@@ -252,7 +267,7 @@ function App() {
   function handleEntryRemovedFromModal(entryId: number, title: string) {
     setLibrary((current) => current.filter((item) => item.id !== entryId))
     setSelectedEntryId(null)
-    setNotice(`"${title}" se quitó de tu biblioteca.`)
+    setNotice(t('feedback.bookRemoved', { title }))
   }
 
   async function refreshRecommendations() {
@@ -265,9 +280,7 @@ function App() {
       setRecommendationsBasedOn(response.based_on)
     } catch (cause) {
       setRecommendationsError(
-        cause instanceof Error
-          ? cause.message
-          : 'No se pudieron cargar las recomendaciones',
+        cause instanceof Error ? cause.message : t('feedback.recommendationsError'),
       )
     } finally {
       setRecommendationsLoading(false)
@@ -333,11 +346,11 @@ function App() {
     .sort((a, b) => {
       switch (sortBy) {
         case 'title':
-          return a.book.title.localeCompare(b.book.title, 'es')
+          return a.book.title.localeCompare(b.book.title, locale)
         case 'author':
           return (a.book.author_names[0] ?? 'zzz').localeCompare(
             b.book.author_names[0] ?? 'zzz',
-            'es',
+            locale,
           )
         case 'progress': {
           const pctA = a.book.total_pages ? a.current_page / a.book.total_pages : -1
@@ -371,8 +384,8 @@ function App() {
       <section className="hero">
         <div className="hero-copy">
           <span className="eyebrow">BOOK TRACKER</span>
-          <h1>Tu biblioteca, a tu ritmo.</h1>
-          <p>Organiza tus libros y lleva el control de lo que lees.</p>
+          <h1>{t('hero.title')}</h1>
+          <p>{t('hero.subtitle')}</p>
         </div>
       </section>
 
@@ -384,7 +397,7 @@ function App() {
               setError('')
               setNotice('')
             }}
-            aria-label="Cerrar mensaje"
+            aria-label={t('common.closeMessage')}
           >
             ×
           </button>
@@ -408,9 +421,9 @@ function App() {
         <section className="library-section">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">TU RINCÓN DE LECTURA</span>
+              <span className="section-kicker">{t('library.kicker')}</span>
               <h2>
-                Mi biblioteca
+                {t('library.heading')}
                 <span className="heading-count">
                   {library.length.toString().padStart(2, '0')}
                 </span>
@@ -418,23 +431,30 @@ function App() {
             </div>
             <div className="library-summary">
               <span>
-                <i className="dot dot-reading" /> {counts.reading} leyendo
+                <i className="dot dot-reading" />{' '}
+                {t('library.summaryReading', { count: counts.reading })}
               </span>
               <span>
-                <i className="dot dot-finished" /> {counts.finished} terminados
+                <i className="dot dot-finished" />{' '}
+                {t('library.summaryFinished', { count: counts.finished })}
               </span>
               <span>
-                <i className="dot dot-want_to_read" /> {counts.want_to_read} pendientes
+                <i className="dot dot-want_to_read" />{' '}
+                {t('library.summaryPending', { count: counts.want_to_read })}
               </span>
               <span>
-                <i className="dot dot-on_hold" /> {counts.on_hold} en pausa
+                <i className="dot dot-on_hold" />{' '}
+                {t('library.summaryOnHold', { count: counts.on_hold })}
               </span>
               <span>
-                <i className="dot dot-dropped" /> {counts.dropped} abandonados
+                <i className="dot dot-dropped" />{' '}
+                {t('library.summaryDropped', { count: counts.dropped })}
               </span>
               {totalPagesRead > 0 && (
                 <span className="pages-summary">
-                  · {totalPagesRead.toLocaleString('es-ES')} págs. leídas
+                  {t('library.summaryPagesRead', {
+                    count: totalPagesRead.toLocaleString(locale),
+                  })}
                 </span>
               )}
             </div>
@@ -448,8 +468,8 @@ function App() {
                 onChange={(event) => setQuery(event.target.value)}
                 minLength={2}
                 maxLength={100}
-                placeholder="Busca por título, autor o ISBN..."
-                aria-label="Buscar libros"
+                placeholder={t('library.searchPlaceholder')}
+                aria-label={t('library.searchAria')}
                 required
               />
             </div>
@@ -457,7 +477,8 @@ function App() {
               className="primary-button col-12 col-sm-auto"
               disabled={busy || query.trim().length < 2}
             >
-              {busy ? 'Buscando...' : 'Explorar libros'} <span aria-hidden="true">→</span>
+              {busy ? t('library.searching') : t('library.exploreBooks')}{' '}
+              <span aria-hidden="true">→</span>
             </button>
           </form>
 
@@ -573,7 +594,7 @@ function App() {
           <span className="brand-mark">B</span>
           <span>BookTracker</span>
         </a>
-        <span>Tu biblioteca personal.</span>
+        <span>{t('footer.tagline')}</span>
       </footer>
     </main>
   )

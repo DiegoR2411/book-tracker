@@ -6,6 +6,7 @@ import {
   getPublicUserProfile,
   updateMyProfile,
 } from '../api/auth'
+import { useI18n } from '../i18n/useI18n'
 import type { PublicUserProfile, UserProfile } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -24,10 +25,10 @@ interface ProfileModalProps {
 
 const CURRENT_YEAR = new Date().getFullYear()
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
-  return parsed.toLocaleDateString('es-ES', {
+  return parsed.toLocaleDateString(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -42,6 +43,7 @@ export function ProfileModal({
   onSelectTarget,
   onProfileUpdated,
 }: ProfileModalProps) {
+  const { locale, t } = useI18n()
   const [myProfile, setMyProfile] = useState<UserProfile | null>(
     target.mode === 'me' ? currentUser : null,
   )
@@ -93,7 +95,7 @@ export function ProfileModal({
         })
         .catch((cause: unknown) => {
           if (!active) return
-          setError(cause instanceof Error ? cause.message : 'No se pudo cargar tu perfil')
+          setError(cause instanceof Error ? cause.message : t('profile.loadError'))
         })
         .finally(() => {
           if (active) setLoading(false)
@@ -106,11 +108,7 @@ export function ProfileModal({
         })
         .catch((cause: unknown) => {
           if (!active) return
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : 'Este perfil es privado o no existe',
-          )
+          setError(cause instanceof Error ? cause.message : t('profile.privateError'))
         })
         .finally(() => {
           if (active) setLoading(false)
@@ -120,6 +118,7 @@ export function ProfileModal({
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, token, onProfileUpdated])
 
   useEffect(() => {
@@ -137,7 +136,7 @@ export function ProfileModal({
     if (trimmedGoal) {
       parsedGoal = Number.parseInt(trimmedGoal, 10)
       if (Number.isNaN(parsedGoal) || parsedGoal < 1 || parsedGoal > 1000) {
-        setError('La meta anual debe ser un número entre 1 y 1000.')
+        setError(t('profile.invalidGoal'))
         return
       }
     }
@@ -161,9 +160,9 @@ export function ProfileModal({
       syncEditForm(updated)
       onProfileUpdated(updated)
       setEditing(false)
-      setNotice('Perfil actualizado.')
+      setNotice(t('profile.updated'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar tu perfil')
+      setError(cause instanceof Error ? cause.message : t('profile.updateError'))
     } finally {
       setSaving(false)
     }
@@ -172,11 +171,11 @@ export function ProfileModal({
   async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (newPasswordInput.length < 8) {
-      setError('La nueva contraseña debe tener al menos 8 caracteres.')
+      setError(t('profile.passwordTooShort'))
       return
     }
     if (newPasswordInput !== confirmPasswordInput) {
-      setError('Las contraseñas nuevas no coinciden.')
+      setError(t('profile.passwordMismatch'))
       return
     }
     setSaving(true)
@@ -194,9 +193,9 @@ export function ProfileModal({
       setNewPasswordInput('')
       setConfirmPasswordInput('')
       setChangingPassword(false)
-      setNotice('Contraseña actualizada correctamente.')
+      setNotice(t('profile.passwordUpdated'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo cambiar la contraseña')
+      setError(cause instanceof Error ? cause.message : t('profile.passwordError'))
     } finally {
       setSaving(false)
     }
@@ -237,18 +236,18 @@ export function ProfileModal({
                 className="text-button"
                 onClick={() => onSelectTarget({ mode: 'me' })}
               >
-                ← Mi perfil
+                {t('profile.backToMine')}
               </button>
             )}
             <span className="section-kicker">
-              {target.mode === 'me' ? 'MI PERFIL DE LECTOR' : 'PERFIL DE LECTOR'}
+              {target.mode === 'me' ? t('profile.myKicker') : t('profile.publicKicker')}
             </span>
           </div>
           <button
             type="button"
             className="modal-close-button"
             onClick={onClose}
-            aria-label="Cerrar perfil"
+            aria-label={t('profile.closeAria')}
           >
             ×
           </button>
@@ -266,7 +265,7 @@ export function ProfileModal({
                 setError('')
                 setNotice('')
               }}
-              aria-label="Cerrar mensaje"
+              aria-label={t('common.closeMessage')}
             >
               ×
             </button>
@@ -274,12 +273,10 @@ export function ProfileModal({
         )}
 
         {loading && !activeProfile ? (
-          <div className="modal-loading">Cargando perfil...</div>
+          <div className="modal-loading">{t('profile.loading')}</div>
         ) : !activeProfile ? (
           <div className="detail-modal-body">
-            <div className="modal-loading">
-              No pudimos mostrar este perfil. Puede que no exista o que sea privado.
-            </div>
+            <div className="modal-loading">{t('profile.unavailable')}</div>
           </div>
         ) : (
           <div className="detail-modal-body">
@@ -309,7 +306,7 @@ export function ProfileModal({
                           })
                         }
                       >
-                        Vista pública
+                        {t('profile.publicView')}
                       </button>
                       <button
                         type="button"
@@ -319,7 +316,7 @@ export function ProfileModal({
                           setEditing((current) => !current)
                         }}
                       >
-                        {editing ? 'Cerrar edición' : 'Editar perfil'}
+                        {editing ? t('profile.closeEdit') : t('profile.editProfile')}
                       </button>
                     </div>
                   )}
@@ -329,36 +326,40 @@ export function ProfileModal({
                   <p className="profile-bio">{activeProfile.bio}</p>
                 ) : (
                   target.mode === 'me' && (
-                    <p className="synopsis-placeholder">
-                      Agrega una biografía y una meta anual para personalizar tu perfil.
-                    </p>
+                    <p className="synopsis-placeholder">{t('profile.bioPlaceholderHint')}</p>
                   )
                 )}
 
                 <div className="detail-meta-chips">
                   {activeProfile.favorite_genre && (
-                    <span>Género favorito: {activeProfile.favorite_genre}</span>
-                  )}
-                  <span>Miembro desde {formatDate(activeProfile.created_at)}</span>
-                  {target.mode === 'me' && (
                     <span>
-                      {activeProfile.is_public ? 'Perfil público' : 'Perfil privado'}
+                      {t('profile.favoriteGenreChip', { genre: activeProfile.favorite_genre })}
                     </span>
                   )}
-                  {target.mode === 'me' && myProfile && (
-                    <span>{myProfile.email}</span>
+                  <span>
+                    {t('profile.memberSince', {
+                      date: formatDate(activeProfile.created_at, locale),
+                    })}
+                  </span>
+                  {target.mode === 'me' && (
+                    <span>
+                      {activeProfile.is_public
+                        ? t('profile.publicBadge')
+                        : t('profile.privateBadge')}
+                    </span>
                   )}
+                  {target.mode === 'me' && myProfile && <span>{myProfile.email}</span>}
                 </div>
               </div>
             </section>
 
             {target.mode === 'me' && editing && (
               <form className="detail-panel" onSubmit={handleSaveProfile}>
-                <h3>Editar perfil</h3>
+                <h3>{t('profile.editProfile')}</h3>
                 <div className="row g-2">
                   <div className="col-12 col-sm-6">
                     <label className="detail-field">
-                      <span>Nombre de usuario</span>
+                      <span>{t('auth.username')}</span>
                       <input
                         value={usernameInput}
                         onChange={(event) => setUsernameInput(event.target.value)}
@@ -370,48 +371,48 @@ export function ProfileModal({
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="detail-field">
-                      <span>Nombre visible</span>
+                      <span>{t('profile.displayName')}</span>
                       <input
                         value={displayNameInput}
                         onChange={(event) => setDisplayNameInput(event.target.value)}
                         maxLength={80}
-                        placeholder="Ej. Diego Regalado"
+                        placeholder={t('profile.displayNamePlaceholder')}
                       />
                     </label>
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="detail-field">
-                      <span>Género favorito</span>
+                      <span>{t('profile.favoriteGenre')}</span>
                       <input
                         value={favoriteGenreInput}
                         onChange={(event) => setFavoriteGenreInput(event.target.value)}
                         maxLength={60}
-                        placeholder="Ej. Fantasía, Ciencia ficción..."
+                        placeholder={t('profile.favoriteGenrePlaceholder')}
                       />
                     </label>
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="detail-field">
-                      <span>Meta anual ({CURRENT_YEAR})</span>
+                      <span>{t('profile.annualGoal', { year: CURRENT_YEAR })}</span>
                       <input
                         type="number"
                         min={1}
                         max={1000}
                         value={goalInput}
                         onChange={(event) => setGoalInput(event.target.value)}
-                        placeholder="Ej. 20 libros"
+                        placeholder={t('profile.annualGoalPlaceholder')}
                       />
                     </label>
                   </div>
                   <div className="col-12">
                     <label className="detail-field">
-                      <span>Biografía</span>
+                      <span>{t('profile.bio')}</span>
                       <textarea
                         rows={3}
                         maxLength={500}
                         value={bioInput}
                         onChange={(event) => setBioInput(event.target.value)}
-                        placeholder="Cuéntanos qué te gusta leer..."
+                        placeholder={t('profile.bioPlaceholder')}
                       />
                     </label>
                   </div>
@@ -424,7 +425,7 @@ export function ProfileModal({
                       checked={isPublicInput}
                       onChange={(event) => setIsPublicInput(event.target.checked)}
                     />
-                    <span>Perfil público (otros lectores pueden ver tus estantes y reseñas)</span>
+                    <span>{t('profile.publicCheckbox')}</span>
                   </label>
                   <div className="panel-actions">
                     <button
@@ -435,14 +436,14 @@ export function ProfileModal({
                         setEditing(false)
                       }}
                     >
-                      Cancelar
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="submit"
                       className="primary-button panel-submit"
                       disabled={saving}
                     >
-                      {saving ? 'Guardando...' : 'Guardar cambios'}
+                      {saving ? t('common.saving') : t('detail.saveChanges')}
                     </button>
                   </div>
                 </div>
@@ -453,9 +454,11 @@ export function ProfileModal({
               <section className="goal-card">
                 <div className="goal-card-top">
                   <div>
-                    <span className="section-kicker">META DE LECTURA {CURRENT_YEAR}</span>
+                    <span className="section-kicker">
+                      {t('profile.goalKicker', { year: CURRENT_YEAR })}
+                    </span>
                     <h3>
-                      {finishedThisYear} de {goal} libros terminados
+                      {t('profile.goalProgress', { finished: finishedThisYear, goal })}
                     </h3>
                   </div>
                   <strong className="goal-percent">{goalPercent}%</strong>
@@ -466,28 +469,28 @@ export function ProfileModal({
               </section>
             )}
 
-            <section className="stats-grid" aria-label="Estadísticas de lectura">
+            <section className="stats-grid" aria-label={t('profile.statsAria')}>
               <div className="stat-card">
                 <strong>{activeProfile.stats.total_books}</strong>
-                <span>Libros</span>
+                <span>{t('profile.statBooks')}</span>
               </div>
               <div className="stat-card">
                 <strong>{activeProfile.stats.finished}</strong>
-                <span>Terminados</span>
+                <span>{t('profile.statFinished')}</span>
               </div>
               <div className="stat-card">
                 <strong>{activeProfile.stats.reading}</strong>
-                <span>Leyendo</span>
+                <span>{t('profile.statReading')}</span>
               </div>
               <div className="stat-card">
                 <strong>
-                  {activeProfile.stats.total_pages_read.toLocaleString('es-ES')}
+                  {activeProfile.stats.total_pages_read.toLocaleString(locale)}
                 </strong>
-                <span>Páginas leídas</span>
+                <span>{t('profile.statPagesRead')}</span>
               </div>
               <div className="stat-card">
                 <strong>{activeProfile.stats.total_reviews}</strong>
-                <span>Reseñas</span>
+                <span>{t('profile.statReviews')}</span>
               </div>
               <div className="stat-card">
                 <strong>
@@ -495,12 +498,12 @@ export function ProfileModal({
                     ? `★ ${activeProfile.stats.average_rating.toFixed(1)}`
                     : '—'}
                 </strong>
-                <span>Promedio</span>
+                <span>{t('profile.statAverage')}</span>
               </div>
               {activeProfile.stats.total_rereads > 0 && (
                 <div className="stat-card">
                   <strong>{activeProfile.stats.total_rereads}</strong>
-                  <span>Relecturas</span>
+                  <span>{t('profile.statRereads')}</span>
                 </div>
               )}
             </section>
@@ -508,7 +511,7 @@ export function ProfileModal({
             {target.mode === 'me' && (
               <section className="detail-panel">
                 <div className="synopsis-header">
-                  <h3>Seguridad de la cuenta</h3>
+                  <h3>{t('profile.securityHeading')}</h3>
                   <button
                     type="button"
                     className="text-button"
@@ -519,14 +522,14 @@ export function ProfileModal({
                       setConfirmPasswordInput('')
                     }}
                   >
-                    {changingPassword ? 'Cancelar' : 'Cambiar contraseña'}
+                    {changingPassword ? t('common.cancel') : t('profile.changePassword')}
                   </button>
                 </div>
                 {changingPassword && (
                   <form className="row g-2" onSubmit={handleChangePassword}>
                     <div className="col-12">
                       <label className="detail-field">
-                        <span>Contraseña actual</span>
+                        <span>{t('profile.currentPassword')}</span>
                         <input
                           type="password"
                           value={currentPasswordInput}
@@ -538,7 +541,7 @@ export function ProfileModal({
                     </div>
                     <div className="col-12 col-sm-6">
                       <label className="detail-field">
-                        <span>Nueva contraseña</span>
+                        <span>{t('profile.newPassword')}</span>
                         <input
                           type="password"
                           minLength={8}
@@ -552,7 +555,7 @@ export function ProfileModal({
                     </div>
                     <div className="col-12 col-sm-6">
                       <label className="detail-field">
-                        <span>Confirmar nueva contraseña</span>
+                        <span>{t('profile.confirmPassword')}</span>
                         <input
                           type="password"
                           minLength={8}
@@ -570,7 +573,9 @@ export function ProfileModal({
                         className="primary-button panel-submit"
                         disabled={saving}
                       >
-                        {saving ? 'Actualizando...' : 'Actualizar contraseña'}
+                        {saving
+                          ? t('profile.updatingPassword')
+                          : t('profile.updatePasswordSubmit')}
                       </button>
                     </div>
                   </form>
@@ -581,12 +586,12 @@ export function ProfileModal({
             {target.mode === 'me' && (
               <form className="lookup-reader-form" onSubmit={handleLookupSubmit}>
                 <label className="detail-field lookup-reader-field">
-                  <span>Visitar perfil de otro lector</span>
+                  <span>{t('profile.lookupLabel')}</span>
                   <div className="lookup-reader-row">
                     <input
                       value={lookupUsername}
                       onChange={(event) => setLookupUsername(event.target.value)}
-                      placeholder="Nombre de usuario (ej. diego)"
+                      placeholder={t('profile.lookupPlaceholder')}
                       maxLength={50}
                     />
                     <button
@@ -594,7 +599,7 @@ export function ProfileModal({
                       className="text-button"
                       disabled={!lookupUsername.trim()}
                     >
-                      Ver perfil
+                      {t('profile.viewProfile')}
                     </button>
                   </div>
                 </label>
@@ -605,7 +610,7 @@ export function ProfileModal({
               <>
                 {publicProfile.currently_reading.length > 0 && (
                   <section className="profile-shelf-section">
-                    <h3>Leyendo actualmente</h3>
+                    <h3>{t('profile.currentlyReading')}</h3>
                     <div className="row g-2">
                       {publicProfile.currently_reading.map((book) => (
                         <div className="col-12 col-sm-6" key={book.book_id}>
@@ -613,11 +618,11 @@ export function ProfileModal({
                             <BookCover book={book} />
                             <div className="mini-book-info">
                               <h4>{book.title}</h4>
-                              <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
+                              <p>{book.author_names.join(', ') || t('common.unknownAuthor')}</p>
                               <span>
                                 {book.total_pages
-                                  ? `${book.current_page} / ${book.total_pages} págs.`
-                                  : `Página ${book.current_page}`}
+                                  ? `${book.current_page} / ${t('common.pagesShort', { count: book.total_pages })}`
+                                  : t('common.pageNumber', { page: book.current_page })}
                               </span>
                             </div>
                           </div>
@@ -629,7 +634,7 @@ export function ProfileModal({
 
                 {publicProfile.recent_finished.length > 0 && (
                   <section className="profile-shelf-section">
-                    <h3>Terminados recientemente</h3>
+                    <h3>{t('profile.recentFinished')}</h3>
                     <div className="row g-2">
                       {publicProfile.recent_finished.map((book) => (
                         <div className="col-12 col-sm-6" key={book.book_id}>
@@ -637,8 +642,10 @@ export function ProfileModal({
                             <BookCover book={book} />
                             <div className="mini-book-info">
                               <h4>{book.title}</h4>
-                              <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
-                              {book.finish_date && <span>Fin: {book.finish_date}</span>}
+                              <p>{book.author_names.join(', ') || t('common.unknownAuthor')}</p>
+                              {book.finish_date && (
+                                <span>{t('library.finishDate', { date: book.finish_date })}</span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -649,7 +656,7 @@ export function ProfileModal({
 
                 {publicProfile.recent_reviews.length > 0 && (
                   <section className="profile-shelf-section">
-                    <h3>Reseñas recientes</h3>
+                    <h3>{t('profile.recentReviews')}</h3>
                     <div className="reviews-list">
                       {publicProfile.recent_reviews.map((review) => {
                         const hideSpoiler =
@@ -660,7 +667,7 @@ export function ProfileModal({
                               <div className="review-author-line">
                                 <strong>{review.book_title}</strong>
                                 <span className="review-date">
-                                  {formatDate(review.created_at)}
+                                  {formatDate(review.created_at, locale)}
                                 </span>
                               </div>
                               {review.rating !== null && (
@@ -673,7 +680,7 @@ export function ProfileModal({
                             {review.content &&
                               (hideSpoiler ? (
                                 <div className="spoiler-box">
-                                  <span>Esta reseña contiene spoilers.</span>
+                                  <span>{t('common.spoilerWarning')}</span>
                                   <button
                                     type="button"
                                     className="text-button"
@@ -684,7 +691,7 @@ export function ProfileModal({
                                       }))
                                     }
                                   >
-                                    Mostrar reseña
+                                    {t('common.showReview')}
                                   </button>
                                 </div>
                               ) : (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getCatalogBookPreview } from '../api/library'
-import { orderedStatuses, statusLabels } from '../types/api'
+import { useI18n } from '../i18n/useI18n'
+import { orderedStatuses } from '../types/api'
 import type { BookPreview, OpenLibraryBook, ReadingStatus } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -19,10 +20,10 @@ interface BookPreviewModalProps {
   onViewUserProfile: (username: string) => void
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, locale: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
-  return parsed.toLocaleDateString('es-ES', {
+  return parsed.toLocaleDateString(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -39,6 +40,7 @@ export function BookPreviewModal({
   onOpenLibraryEntry,
   onViewUserProfile,
 }: BookPreviewModalProps) {
+  const { locale, t, getStatusLabel } = useI18n()
   const [preview, setPreview] = useState<BookPreview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -57,11 +59,7 @@ export function BookPreviewModal({
       })
       .catch((cause: unknown) => {
         if (!active) return
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : 'No se pudo cargar la sinopsis del libro',
-        )
+        setError(cause instanceof Error ? cause.message : t('preview.loadError'))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -70,6 +68,7 @@ export function BookPreviewModal({
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.open_library_id, token])
 
   useEffect(() => {
@@ -105,12 +104,12 @@ export function BookPreviewModal({
         aria-labelledby="book-preview-title"
       >
         <div className="detail-modal-header">
-          <span className="section-kicker">VISTA PREVIA DEL LIBRO</span>
+          <span className="section-kicker">{t('preview.kicker')}</span>
           <button
             type="button"
             className="modal-close-button"
             onClick={onClose}
-            aria-label="Cerrar vista previa"
+            aria-label={t('preview.closeAria')}
           >
             ×
           </button>
@@ -119,7 +118,11 @@ export function BookPreviewModal({
         {error && (
           <div className="feedback modal-feedback feedback-error" role="status">
             <span>{error}</span>
-            <button type="button" onClick={() => setError('')} aria-label="Cerrar mensaje">
+            <button
+              type="button"
+              onClick={() => setError('')}
+              aria-label={t('common.closeMessage')}
+            >
               ×
             </button>
           </div>
@@ -131,7 +134,7 @@ export function BookPreviewModal({
             <div className="detail-hero-info">
               <div className="preview-badges">
                 <span className="status-pill">
-                  {display.publication_year ?? 'Edición abierta'}
+                  {display.publication_year ?? t('common.openEditionTitle')}
                 </span>
                 {preview?.average_rating !== null && preview?.average_rating !== undefined && (
                   <span className="rating-pill">
@@ -141,17 +144,21 @@ export function BookPreviewModal({
               </div>
               <h2 id="book-preview-title">{display.title}</h2>
               <p className="detail-authors">
-                {display.author_names.join(', ') || 'Autor desconocido'}
+                {display.author_names.join(', ') || t('common.unknownAuthor')}
               </p>
 
               <div className="detail-meta-chips">
-                {display.total_pages && <span>{display.total_pages} páginas</span>}
+                {display.total_pages && (
+                  <span>{t('common.pagesFull', { count: display.total_pages })}</span>
+                )}
                 {display.isbn && <span>ISBN: {display.isbn}</span>}
-                {display.language && <span>Idioma: {display.language.toUpperCase()}</span>}
+                {display.language && (
+                  <span>{t('preview.language', { lang: display.language.toUpperCase() })}</span>
+                )}
               </div>
 
               {preview && preview.subjects.length > 0 && (
-                <div className="subject-chips" aria-label="Temas y géneros">
+                <div className="subject-chips" aria-label={t('preview.subjectsAria')}>
                   {preview.subjects.map((subject) => (
                     <span key={subject}>{subject}</span>
                   ))}
@@ -168,12 +175,12 @@ export function BookPreviewModal({
                     }}
                     disabled={resolvedEntryId === null}
                   >
-                    ✓ En tu biblioteca · Abrir detalles
+                    {t('preview.inLibraryOpen')}
                   </button>
                 ) : (
                   <div className="preview-add-controls">
                     <label className="detail-inline-field">
-                      <span>Estado inicial</span>
+                      <span>{t('preview.initialStatus')}</span>
                       <select
                         value={selectedStatus}
                         disabled={busy}
@@ -183,14 +190,14 @@ export function BookPreviewModal({
                       >
                         {orderedStatuses.map((status) => (
                           <option key={status} value={status}>
-                            {statusLabels[status]}
+                            {getStatusLabel(status)}
                           </option>
                         ))}
                       </select>
                     </label>
                     {!loading && display.total_pages === null && (
                       <label className="detail-inline-field">
-                        <span>Páginas (opcional)</span>
+                        <span>{t('preview.pagesOptional')}</span>
                         <input
                           type="number"
                           className="preview-pages-input"
@@ -198,7 +205,7 @@ export function BookPreviewModal({
                           max={100_000}
                           value={totalPagesInput}
                           onChange={(event) => setTotalPagesInput(event.target.value)}
-                          placeholder="Ej. 200"
+                          placeholder={t('preview.pagesPlaceholder')}
                         />
                       </label>
                     )}
@@ -215,7 +222,7 @@ export function BookPreviewModal({
                         onAddBook(book, selectedStatus, totalPages)
                       }}
                     >
-                      {busy ? 'Añadiendo...' : '+ Añadir a mi biblioteca'}
+                      {busy ? t('common.adding') : t('common.addToLibrary')}
                     </button>
                   </div>
                 )}
@@ -224,9 +231,9 @@ export function BookPreviewModal({
           </div>
 
           <section className="synopsis-section">
-            <h3>Sinopsis</h3>
+            <h3>{t('preview.synopsis')}</h3>
             {loading ? (
-              <p className="synopsis-placeholder">Cargando sinopsis desde Open Library...</p>
+              <p className="synopsis-placeholder">{t('preview.loadingSynopsis')}</p>
             ) : visibleDescription ? (
               <>
                 <p className="synopsis-text">{visibleDescription}</p>
@@ -236,14 +243,12 @@ export function BookPreviewModal({
                     className="card-link-button"
                     onClick={() => setExpandedSynopsis((current) => !current)}
                   >
-                    {expandedSynopsis ? 'Ver menos' : 'Leer sinopsis completa'}
+                    {expandedSynopsis ? t('preview.readLess') : t('preview.readMore')}
                   </button>
                 )}
               </>
             ) : (
-              <p className="synopsis-placeholder">
-                Open Library no tiene una sinopsis disponible para esta obra.
-              </p>
+              <p className="synopsis-placeholder">{t('preview.noSynopsis')}</p>
             )}
           </section>
 
@@ -251,11 +256,11 @@ export function BookPreviewModal({
             <section className="detail-reviews">
               <div className="detail-reviews-header">
                 <div>
-                  <h3>Reseñas de lectores</h3>
+                  <h3>{t('preview.readerReviews')}</h3>
                   <span>
                     {preview.reviews.length === 1
-                      ? '1 reseña en BookTracker'
-                      : `${preview.reviews.length} reseñas en BookTracker`}
+                      ? t('preview.oneReview')
+                      : t('preview.manyReviews', { count: preview.reviews.length })}
                   </span>
                 </div>
               </div>
@@ -275,13 +280,13 @@ export function BookPreviewModal({
                             {review.username}
                           </button>
                           <span className="review-date">
-                            {formatDateTime(review.created_at)}
+                            {formatDateTime(review.created_at, locale)}
                           </span>
                         </div>
                         {review.rating !== null && (
                           <span
                             className="review-stars"
-                            aria-label={`${review.rating} de 5 estrellas`}
+                            aria-label={t('preview.starsAria', { rating: review.rating })}
                           >
                             {'★'.repeat(review.rating)}
                             {'☆'.repeat(5 - review.rating)}
@@ -291,7 +296,7 @@ export function BookPreviewModal({
                       {review.content &&
                         (hideSpoiler ? (
                           <div className="spoiler-box">
-                            <span>Esta reseña contiene spoilers.</span>
+                            <span>{t('common.spoilerWarning')}</span>
                             <button
                               type="button"
                               className="text-button"
@@ -302,7 +307,7 @@ export function BookPreviewModal({
                                 }))
                               }
                             >
-                              Mostrar reseña
+                              {t('common.showReview')}
                             </button>
                           </div>
                         ) : (

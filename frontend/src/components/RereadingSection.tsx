@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/useI18n'
 import type { LibraryEntry } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -16,6 +17,8 @@ export function RereadingSection({
   onSelectEntry,
   onStartReread,
 }: RereadingSectionProps) {
+  const { t } = useI18n()
+
   if (entries.length === 0 && !hasFinishedBooks) return null
 
   const activeRereads = entries.filter((entry) => entry.status === 'reading')
@@ -26,24 +29,26 @@ export function RereadingSection({
     <section className="reread-section" aria-labelledby="reread-section-heading">
       <div className="subsection-title">
         <div>
-          <span className="section-kicker">RELECTURAS</span>
+          <span className="section-kicker">{t('reread.kicker')}</span>
           <h3 id="reread-section-heading" className="reread-heading">
-            Releyendo y relecturas
+            {t('reread.heading')}
           </h3>
         </div>
         <span>
           {activeRereads.length > 0
-            ? `${activeRereads.length} releyendo ahora · ${entries.length} en total`
-            : `${entries.length} libros releídos`}
+            ? t('reread.activeSummary', {
+                active: activeRereads.length,
+                total: entries.length,
+              })
+            : t('reread.totalSummary', { total: entries.length })}
         </span>
       </div>
 
       {ordered.length === 0 ? (
         <div className="reread-empty-hint">
           <span>
-            ¿Quieres volver a una historia que ya terminaste? Pulsa{' '}
-            <strong>↻ Volver a leer</strong> en cualquier libro terminado para empezar
-            una relectura sin perder tu historial.
+            {t('reread.emptyBefore')} <strong>{t('common.rereadAction')}</strong>{' '}
+            {t('reread.emptyAfter')}
           </span>
         </div>
       ) : (
@@ -65,7 +70,7 @@ export function RereadingSection({
                     type="button"
                     className="cover-trigger"
                     onClick={() => onSelectEntry(entry)}
-                    aria-label={`Ver detalles de ${entry.book.title}`}
+                    aria-label={t('library.viewDetailsAria', { title: entry.book.title })}
                   >
                     <BookCover book={entry.book} />
                   </button>
@@ -74,8 +79,10 @@ export function RereadingSection({
                       className={`status-pill ${isActivelyRereading ? 'status-rereading' : 'status-finished'}`}
                     >
                       {isActivelyRereading
-                        ? `↻ Releyendo · Vuelta #${entry.re_read_count + 1}`
-                        : `↻ Releído ${entry.re_read_count} ${entry.re_read_count === 1 ? 'vez' : 'veces'}`}
+                        ? t('reread.rereadingCycle', { cycle: entry.re_read_count + 1 })
+                        : entry.re_read_count === 1
+                          ? t('reread.rereadCountOne')
+                          : t('reread.rereadCountMany', { count: entry.re_read_count })}
                     </span>
                     <button
                       type="button"
@@ -84,15 +91,15 @@ export function RereadingSection({
                     >
                       <h4>{entry.book.title}</h4>
                     </button>
-                    <p>{entry.book.author_names.join(', ') || 'Autor desconocido'}</p>
+                    <p>{entry.book.author_names.join(', ') || t('common.unknownAuthor')}</p>
 
                     {percent !== null && (
                       <div className="progress-block">
                         <div className="progress-meta">
                           <span>
                             {totalPages
-                              ? `${entry.status === 'finished' ? totalPages : entry.current_page} / ${totalPages} págs.`
-                              : 'Completado'}
+                              ? `${entry.status === 'finished' ? totalPages : entry.current_page} / ${t('common.pagesShort', { count: totalPages })}`
+                              : t('common.completed')}
                           </span>
                           <span>{percent}%</span>
                         </div>
@@ -108,7 +115,7 @@ export function RereadingSection({
                         className="card-link-button"
                         onClick={() => onSelectEntry(entry)}
                       >
-                        Detalles y reseñas
+                        {t('common.detailsAndReviews')}
                       </button>
                       {entry.status === 'finished' && (
                         <button
@@ -117,7 +124,7 @@ export function RereadingSection({
                           disabled={busy}
                           onClick={() => onStartReread(entry)}
                         >
-                          ↻ Volver a leer
+                          {t('common.rereadAction')}
                         </button>
                       )}
                     </div>

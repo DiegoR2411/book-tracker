@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/useI18n'
 import type { OpenLibraryBook } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -16,20 +17,22 @@ export function SearchResults({
   onPreviewBook,
   onAddBook,
 }: SearchResultsProps) {
+  const { t } = useI18n()
+
   if (results.length === 0) return null
 
   return (
     <div className="results-block">
       <div className="subsection-title">
-        <h3>Resultados de búsqueda</h3>
-        <span>{results.length} libros · haz clic para leer la sinopsis</span>
+        <h3>{t('search.resultsTitle')}</h3>
+        <span>{t('search.resultsHint', { count: results.length })}</span>
       </div>
       <div className="row g-3">
         {results.map((book) => {
           const alreadyInLibrary = existingOpenLibraryIds.has(book.open_library_id)
           const metaParts = [
-            book.publication_year ? String(book.publication_year) : 'EDICIÓN ABIERTA',
-            book.total_pages ? `${book.total_pages} págs.` : null,
+            book.publication_year ? String(book.publication_year) : t('common.openEdition'),
+            book.total_pages ? t('common.pagesShort', { count: book.total_pages }) : null,
           ].filter(Boolean)
 
           return (
@@ -39,7 +42,7 @@ export function SearchResults({
                   type="button"
                   className="cover-trigger"
                   onClick={() => onPreviewBook(book)}
-                  aria-label={`Ver sinopsis de ${book.title}`}
+                  aria-label={t('library.viewSynopsisAria', { title: book.title })}
                 >
                   <BookCover book={book} />
                 </button>
@@ -52,14 +55,14 @@ export function SearchResults({
                   >
                     <h4>{book.title}</h4>
                   </button>
-                  <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
+                  <p>{book.author_names.join(', ') || t('common.unknownAuthor')}</p>
                   <div className="card-actions search-card-actions">
                     <button
                       type="button"
                       className="card-link-button"
                       onClick={() => onPreviewBook(book)}
                     >
-                      Ver sinopsis
+                      {t('common.viewSynopsis')}
                     </button>
                     <button
                       type="button"
@@ -67,7 +70,7 @@ export function SearchResults({
                       onClick={() => onAddBook(book)}
                       disabled={busy || alreadyInLibrary}
                     >
-                      {alreadyInLibrary ? '✓ En tu biblioteca' : '+ Añadir'}
+                      {alreadyInLibrary ? t('common.inLibrary') : t('common.addShort')}
                     </button>
                   </div>
                 </div>

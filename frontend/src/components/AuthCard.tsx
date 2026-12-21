@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react'
+import { useI18n } from '../i18n/useI18n'
 import type { AuthMode } from '../types/api'
 
 interface AuthCardProps {
@@ -26,6 +27,8 @@ export function AuthCard({
   onPasswordChange,
   onSubmit,
 }: AuthCardProps) {
+  const { t } = useI18n()
+
   return (
     <section className="auth-layout row justify-content-center mx-0">
       <div className="auth-card col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
@@ -36,7 +39,7 @@ export function AuthCard({
             role="tab"
             aria-selected={authMode === 'login'}
           >
-            Iniciar sesión
+            {t('auth.loginTab')}
           </button>
           <button
             className={authMode === 'register' ? 'active' : ''}
@@ -44,17 +47,17 @@ export function AuthCard({
             role="tab"
             aria-selected={authMode === 'register'}
           >
-            Crear cuenta
+            {t('auth.registerTab')}
           </button>
         </div>
-        <h2>{authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
+        <h2>{authMode === 'login' ? t('auth.loginTab') : t('auth.registerTab')}</h2>
         <p className="form-subtitle">
-          {authMode === 'login' ? 'Accede a tu biblioteca.' : 'Regístrate para empezar.'}
+          {authMode === 'login' ? t('auth.loginSubtitle') : t('auth.registerSubtitle')}
         </p>
         <form onSubmit={onSubmit}>
           {authMode === 'register' && (
             <label>
-              Nombre de usuario
+              {t('auth.username')}
               <input
                 value={username}
                 onChange={(event) => onUsernameChange(event.target.value)}
@@ -62,23 +65,23 @@ export function AuthCard({
                 maxLength={50}
                 autoComplete="username"
                 required
-                placeholder="cómo te llamamos"
+                placeholder={t('auth.usernamePlaceholder')}
               />
             </label>
           )}
           <label>
-            Correo electrónico
+            {t('auth.email')}
             <input
               type="email"
               value={email}
               onChange={(event) => onEmailChange(event.target.value)}
               autoComplete="email"
               required
-              placeholder="tu@correo.com"
+              placeholder={t('auth.emailPlaceholder')}
             />
           </label>
           <label>
-            Contraseña
+            {t('auth.password')}
             <input
               type="password"
               value={password}
@@ -87,15 +90,15 @@ export function AuthCard({
               maxLength={128}
               autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
               required
-              placeholder="Al menos 8 caracteres"
+              placeholder={t('auth.passwordPlaceholder')}
             />
           </label>
           <button className="primary-button auth-submit" disabled={busy}>
             {busy
-              ? 'Un momento...'
+              ? t('auth.busy')
               : authMode === 'login'
-                ? 'Entrar a mi biblioteca'
-                : 'Crear mi cuenta'}
+                ? t('auth.loginSubmit')
+                : t('auth.registerSubmit')}
             <span aria-hidden="true">→</span>
           </button>
         </form>

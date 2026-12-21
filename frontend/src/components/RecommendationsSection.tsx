@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/useI18n'
 import type { OpenLibraryBook, RecommendationItem } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -24,15 +25,39 @@ export function RecommendationsSection({
   onPreviewBook,
   onAddBook,
 }: RecommendationsSectionProps) {
+  const { language, t } = useI18n()
+
+  function formatReason(item: RecommendationItem): string {
+    if (language === 'es') return item.reason
+    const primaryAuthor = item.book.author_names[0]
+    if (item.source === 'popular') return t('recs.reasonPopular')
+    if (item.source === 'rated_author' && primaryAuthor) {
+      return t('recs.reasonRatedAuthor', { author: primaryAuthor })
+    }
+    if (item.source === 'library_author' && primaryAuthor) {
+      return t('recs.reasonLibraryAuthor', { author: primaryAuthor })
+    }
+    if (item.source === 'favorite_genre') {
+      return item.reason.replace(/^Para ti\s*·\s*/i, 'For you · ')
+    }
+    return item.reason
+  }
+
   return (
     <section className="recommendations-section" aria-labelledby="recommendations-heading">
       <div className="recommendations-header">
         <div>
-          <span className="section-kicker">DESCUBRE TU PRÓXIMA LECTURA</span>
-          <h3 id="recommendations-heading">Recomendados para ti</h3>
+          <span className="section-kicker">{t('recs.kicker')}</span>
+          <h3 id="recommendations-heading">{t('recs.heading')}</h3>
           {basedOn.length > 0 && (
             <p className="recommendations-basis">
-              Basado en: {basedOn.join(' · ')}
+              {t('recs.basedOn', {
+                items: basedOn
+                  .map((label) =>
+                    language === 'en' && label === 'Para ti' ? 'For you' : label,
+                  )
+                  .join(' · '),
+              })}
             </p>
           )}
         </div>
@@ -42,7 +67,7 @@ export function RecommendationsSection({
           disabled={loading}
           onClick={onRefresh}
         >
-          {loading ? 'Buscando...' : '↻ Actualizar'}
+          {loading ? t('library.searching') : t('recs.refresh')}
         </button>
       </div>
 
@@ -50,19 +75,16 @@ export function RecommendationsSection({
         <div className="recommendations-empty">
           <p>{error}</p>
           <button type="button" className="text-button" onClick={onRefresh}>
-            Reintentar
+            {t('common.retry')}
           </button>
         </div>
       ) : loading && items.length === 0 ? (
         <div className="recommendations-empty">
-          <p>Buscando recomendaciones según tus lecturas y gustos...</p>
+          <p>{t('recs.loading')}</p>
         </div>
       ) : items.length === 0 ? (
         <div className="recommendations-empty">
-          <p>
-            Califica libros o agrega tu género favorito en tu perfil para afinar tus
-            recomendaciones.
-          </p>
+          <p>{t('recs.empty')}</p>
         </div>
       ) : (
         <div className="row g-3">
@@ -71,7 +93,7 @@ export function RecommendationsSection({
             const alreadyInLibrary = existingOpenLibraryIds.has(book.open_library_id)
             const metaParts = [
               book.publication_year ? String(book.publication_year) : null,
-              book.total_pages ? `${book.total_pages} págs.` : null,
+              book.total_pages ? t('common.pagesShort', { count: book.total_pages }) : null,
             ].filter(Boolean)
 
             return (
@@ -81,12 +103,12 @@ export function RecommendationsSection({
                     type="button"
                     className="cover-trigger"
                     onClick={() => onPreviewBook(book)}
-                    aria-label={`Ver sinopsis de ${book.title}`}
+                    aria-label={t('library.viewSynopsisAria', { title: book.title })}
                   >
                     <BookCover book={book} />
                   </button>
                   <div className="book-info">
-                    <span className="recommendation-reason">{item.reason}</span>
+                    <span className="recommendation-reason">{formatReason(item)}</span>
                     <button
                       type="button"
                       className="title-trigger"
@@ -94,7 +116,7 @@ export function RecommendationsSection({
                     >
                       <h4>{book.title}</h4>
                     </button>
-                    <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
+                    <p>{book.author_names.join(', ') || t('common.unknownAuthor')}</p>
                     {metaParts.length > 0 && (
                       <span className="book-year">{metaParts.join(' · ')}</span>
                     )}
@@ -104,7 +126,7 @@ export function RecommendationsSection({
                         className="card-link-button"
                         onClick={() => onPreviewBook(book)}
                       >
-                        Ver sinopsis
+                        {t('common.viewSynopsis')}
                       </button>
                       <button
                         type="button"
@@ -112,7 +134,7 @@ export function RecommendationsSection({
                         onClick={() => onAddBook(book)}
                         disabled={busy || alreadyInLibrary}
                       >
-                        {alreadyInLibrary ? '✓ En tu biblioteca' : '+ Añadir'}
+                        {alreadyInLibrary ? t('common.inLibrary') : t('common.addShort')}
                       </button>
                     </div>
                   </div>

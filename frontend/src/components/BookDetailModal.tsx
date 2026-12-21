@@ -14,7 +14,8 @@ import {
   deleteBookReview,
   updateBookReview,
 } from '../api/reviews'
-import { orderedStatuses, statusLabels } from '../types/api'
+import { useI18n } from '../i18n/useI18n'
+import { orderedStatuses } from '../types/api'
 import type {
   LibraryBookDetail,
   LibraryEntry,
@@ -38,10 +39,10 @@ function getTodayUtcDate(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, locale: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
-  return parsed.toLocaleDateString('es-ES', {
+  return parsed.toLocaleDateString(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -57,6 +58,7 @@ export function BookDetailModal({
   onEntryRemoved,
   onViewUserProfile,
 }: BookDetailModalProps) {
+  const { locale, t, getStatusLabel } = useI18n()
   const [detail, setDetail] = useState<LibraryBookDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -113,11 +115,7 @@ export function BookDetailModal({
       })
       .catch((cause: unknown) => {
         if (!active) return
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : 'No se pudo cargar el detalle del libro',
-        )
+        setError(cause instanceof Error ? cause.message : t('detail.loadError'))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -126,6 +124,7 @@ export function BookDetailModal({
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryId, token, currentUser])
 
   useEffect(() => {
@@ -151,9 +150,9 @@ export function BookDetailModal({
       setDetail((current) => (current ? { ...current, ...updated } : current))
       syncEntryFields(updated)
       onEntryUpdated(updated)
-      setNotice(`¡Relectura #${updated.re_read_count + 1} iniciada!`)
+      setNotice(t('detail.rereadNotice', { cycle: updated.re_read_count + 1 }))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la relectura')
+      setError(cause instanceof Error ? cause.message : t('feedback.rereadError'))
     } finally {
       setSaving(false)
     }
@@ -169,9 +168,9 @@ export function BookDetailModal({
       setDetail((current) => (current ? { ...current, ...updated } : current))
       syncEntryFields(updated)
       onEntryUpdated(updated)
-      setNotice('Estado de lectura actualizado.')
+      setNotice(t('detail.statusUpdated'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el estado')
+      setError(cause instanceof Error ? cause.message : t('feedback.statusError'))
     } finally {
       setSaving(false)
     }
@@ -186,7 +185,7 @@ export function BookDetailModal({
     if (effectiveTotalPages === null) {
       const parsedTotal = Number.parseInt(totalPagesInput, 10)
       if (Number.isNaN(parsedTotal) || parsedTotal < 1 || parsedTotal > 100_000) {
-        setError('Indica el total de páginas de tu edición (entre 1 y 100 000).')
+        setError(t('detail.invalidTotalPages'))
         return
       }
       submittedTotalPages = parsedTotal
@@ -199,11 +198,11 @@ export function BookDetailModal({
         : Number.parseInt(pageInput, 10)
 
     if (Number.isNaN(parsedPage) || parsedPage < 0) {
-      setError('Ingresa un número de página válido (0 o mayor).')
+      setError(t('detail.invalidCurrentPage'))
       return
     }
     if (parsedPage > effectiveTotalPages) {
-      setError(`La página actual no puede superar las ${effectiveTotalPages} páginas del libro.`)
+      setError(t('detail.pageExceedsTotal', { total: effectiveTotalPages }))
       return
     }
 
@@ -220,9 +219,9 @@ export function BookDetailModal({
       setDetail((current) => (current ? { ...current, ...updated } : current))
       syncEntryFields(updated)
       onEntryUpdated(updated)
-      setNotice('Progreso guardado.')
+      setNotice(t('detail.progressSaved'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo guardar el progreso')
+      setError(cause instanceof Error ? cause.message : t('feedback.progressError'))
     } finally {
       setSaving(false)
     }
@@ -246,9 +245,9 @@ export function BookDetailModal({
       setDetail((current) => (current ? { ...current, ...updated } : current))
       syncEntryFields(updated)
       onEntryUpdated(updated)
-      setNotice('Fechas actualizadas.')
+      setNotice(t('detail.datesSaved'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudieron actualizar las fechas')
+      setError(cause instanceof Error ? cause.message : t('detail.datesError'))
     } finally {
       setSaving(false)
     }
@@ -291,12 +290,12 @@ export function BookDetailModal({
       const stillMissingAuthor = enriched.book.author_names.length === 0
       const stillMissingSynopsis = !enriched.book.description
       if (stillMissingAuthor && stillMissingSynopsis) {
-        setNotice('No se encontraron datos adicionales en Open Library ni Google Books.')
+        setNotice(t('detail.enrichNotFound'))
       } else {
-        setNotice('Información del libro completada y guardada.')
+        setNotice(t('detail.enrichSuccess'))
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo completar la información')
+      setError(cause instanceof Error ? cause.message : t('detail.enrichError'))
     } finally {
       setLoadingSynopsis(false)
     }
@@ -307,7 +306,7 @@ export function BookDetailModal({
     if (!detail) return
     const normalizedContent = contentInput.trim() || null
     if (ratingInput === null && normalizedContent === null) {
-      setError('Agrega una calificación (1 a 5) o un comentario para guardar tu reseña.')
+      setError(t('detail.reviewRequired'))
       return
     }
 
@@ -330,7 +329,7 @@ export function BookDetailModal({
         onEntryUpdated(nextDetail)
         syncReviewForm(updated)
         setEditingReview(false)
-        setNotice('Reseña actualizada.')
+        setNotice(t('detail.reviewUpdated'))
       } else {
         const created = await createBookReview(detail.book.id, payload, token)
         const nextReviews = [created, ...detail.reviews]
@@ -339,10 +338,10 @@ export function BookDetailModal({
         onEntryUpdated(nextDetail)
         syncReviewForm(created)
         setEditingReview(false)
-        setNotice('Reseña publicada.')
+        setNotice(t('detail.reviewPublished'))
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo guardar la reseña')
+      setError(cause instanceof Error ? cause.message : t('detail.reviewSaveError'))
     } finally {
       setSaving(false)
     }
@@ -361,9 +360,9 @@ export function BookDetailModal({
       onEntryUpdated(nextDetail)
       syncReviewForm(undefined)
       setEditingReview(false)
-      setNotice('Reseña eliminada.')
+      setNotice(t('detail.reviewDeleted'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la reseña')
+      setError(cause instanceof Error ? cause.message : t('detail.reviewDeleteError'))
     } finally {
       setSaving(false)
     }
@@ -377,7 +376,7 @@ export function BookDetailModal({
       await removeLibraryEntry(detail.id, token)
       onEntryRemoved(detail.id, detail.book.title)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo quitar el libro')
+      setError(cause instanceof Error ? cause.message : t('feedback.bookRemoveError'))
       setSaving(false)
     }
   }
@@ -407,12 +406,12 @@ export function BookDetailModal({
         aria-labelledby="book-detail-title"
       >
         <div className="detail-modal-header">
-          <span className="section-kicker">DETALLES DEL LIBRO</span>
+          <span className="section-kicker">{t('detail.kicker')}</span>
           <button
             type="button"
             className="modal-close-button"
             onClick={onClose}
-            aria-label="Cerrar detalles"
+            aria-label={t('detail.closeAria')}
           >
             ×
           </button>
@@ -430,7 +429,7 @@ export function BookDetailModal({
                 setError('')
                 setNotice('')
               }}
-              aria-label="Cerrar mensaje"
+              aria-label={t('common.closeMessage')}
             >
               ×
             </button>
@@ -438,9 +437,9 @@ export function BookDetailModal({
         )}
 
         {loading ? (
-          <div className="modal-loading">Cargando información del libro...</div>
+          <div className="modal-loading">{t('detail.loading')}</div>
         ) : !detail ? (
-          <div className="modal-loading">No se encontró la entrada solicitada.</div>
+          <div className="modal-loading">{t('detail.notFound')}</div>
         ) : (
           <div className="detail-modal-body">
             <div className="detail-hero">
@@ -451,8 +450,8 @@ export function BookDetailModal({
                     className={`status-pill ${detail.status === 'reading' && detail.re_read_count > 0 ? 'status-rereading' : `status-${detail.status}`}`}
                   >
                     {detail.status === 'reading' && detail.re_read_count > 0
-                      ? `↻ Releyendo · Vuelta #${detail.re_read_count + 1}`
-                      : statusLabels[detail.status]}
+                      ? t('reread.rereadingCycle', { cycle: detail.re_read_count + 1 })
+                      : getStatusLabel(detail.status)}
                   </span>
                   {detail.book.average_rating !== null && (
                     <span className="rating-pill">
@@ -462,28 +461,32 @@ export function BookDetailModal({
                 </div>
                 <h2 id="book-detail-title">{detail.book.title}</h2>
                 <p className="detail-authors">
-                  {detail.book.author_names.join(', ') || 'Autor desconocido'}
+                  {detail.book.author_names.join(', ') || t('common.unknownAuthor')}
                 </p>
                 <div className="detail-meta-chips">
                   {detail.book.publication_year && (
-                    <span>Año: {detail.book.publication_year}</span>
+                    <span>{t('detail.year', { year: detail.book.publication_year })}</span>
                   )}
                   {detail.book.total_pages && (
-                    <span>{detail.book.total_pages} páginas</span>
+                    <span>{t('common.pagesFull', { count: detail.book.total_pages })}</span>
                   )}
                   {detail.book.isbn && <span>ISBN: {detail.book.isbn}</span>}
                   {detail.book.language && (
-                    <span>Idioma: {detail.book.language.toUpperCase()}</span>
+                    <span>
+                      {t('preview.language', { lang: detail.book.language.toUpperCase() })}
+                    </span>
                   )}
                   {detail.re_read_count > 0 && (
-                    <span>Relecturas: {detail.re_read_count}</span>
+                    <span>{t('detail.rereads', { count: detail.re_read_count })}</span>
                   )}
-                  <span>Agregado: {formatDateTime(detail.added_at)}</span>
+                  <span>
+                    {t('detail.added', { date: formatDateTime(detail.added_at, locale) })}
+                  </span>
                 </div>
 
                 <div className="detail-hero-controls">
                   <label className="detail-inline-field">
-                    <span>Estado</span>
+                    <span>{t('detail.statusLabel')}</span>
                     <select
                       value={detail.status}
                       disabled={saving}
@@ -493,7 +496,7 @@ export function BookDetailModal({
                     >
                       {orderedStatuses.map((status) => (
                         <option key={status} value={status}>
-                          {statusLabels[status]}
+                          {getStatusLabel(status)}
                         </option>
                       ))}
                     </select>
@@ -506,27 +509,27 @@ export function BookDetailModal({
                       disabled={saving}
                       onClick={handleStartReread}
                     >
-                      ↻ Volver a leer
+                      {t('common.rereadAction')}
                     </button>
                   )}
 
                   {confirmRemove ? (
                     <div className="detail-confirm-remove">
-                      <span>¿Quitar de tu biblioteca?</span>
+                      <span>{t('detail.confirmRemoveQuestion')}</span>
                       <button
                         type="button"
                         className="danger-button"
                         disabled={saving}
                         onClick={handleRemoveBook}
                       >
-                        Sí, quitar
+                        {t('detail.confirmRemoveYes')}
                       </button>
                       <button
                         type="button"
                         className="text-button"
                         onClick={() => setConfirmRemove(false)}
                       >
-                        Cancelar
+                        {t('common.cancel')}
                       </button>
                     </div>
                   ) : (
@@ -535,7 +538,7 @@ export function BookDetailModal({
                       className="text-button danger-outline-button"
                       onClick={() => setConfirmRemove(true)}
                     >
-                      Quitar de mi biblioteca
+                      {t('detail.removeFromLibrary')}
                     </button>
                   )}
                 </div>
@@ -544,7 +547,7 @@ export function BookDetailModal({
 
             <section className="synopsis-section">
               <div className="synopsis-header">
-                <h3>Sinopsis</h3>
+                <h3>{t('preview.synopsis')}</h3>
                 {!detail.book.description && (
                   <button
                     type="button"
@@ -552,7 +555,7 @@ export function BookDetailModal({
                     disabled={loadingSynopsis}
                     onClick={handleEnrichBook}
                   >
-                    {loadingSynopsis ? 'Buscando...' : 'Completar datos'}
+                    {loadingSynopsis ? t('library.searching') : t('detail.completeData')}
                   </button>
                 )}
               </div>
@@ -569,33 +572,31 @@ export function BookDetailModal({
                       className="card-link-button"
                       onClick={() => setExpandedSynopsis((current) => !current)}
                     >
-                      {expandedSynopsis ? 'Ver menos' : 'Leer sinopsis completa'}
+                      {expandedSynopsis ? t('preview.readLess') : t('preview.readMore')}
                     </button>
                   )}
                 </>
               ) : (
-                <p className="synopsis-placeholder">
-                  Sin sinopsis guardada todavía para este libro.
-                </p>
+                <p className="synopsis-placeholder">{t('detail.synopsisEmpty')}</p>
               )}
             </section>
 
             <div className="detail-panels row g-3">
               <div className="col-12 col-md-6">
                 <form className="detail-panel h-100" onSubmit={handleSaveProgress}>
-                  <h3>Progreso de lectura</h3>
+                  <h3>{t('detail.progressHeading')}</h3>
                   <p className="panel-hint">
                     {totalPages === null
-                      ? 'Este libro no tiene total de páginas registrado. Indícalo para calcular tu progreso y sumarlo a tus páginas leídas.'
-                      : 'Actualizar páginas inicia la lectura automáticamente si el libro está pendiente, en pausa o abandonado.'}
+                      ? t('detail.progressMissingHint')
+                      : t('detail.progressHint')}
                   </p>
                   {percent !== null && (
                     <div className="progress-block">
                       <div className="progress-meta">
                         <span>
                           {totalPages
-                            ? `${isFinished ? totalPages : detail.current_page} / ${totalPages} págs.`
-                            : 'Completado'}
+                            ? `${isFinished ? totalPages : detail.current_page} / ${t('common.pagesShort', { count: totalPages })}`
+                            : t('common.completed')}
                         </span>
                         <span>{percent}%</span>
                       </div>
@@ -606,14 +607,14 @@ export function BookDetailModal({
                   )}
                   {totalPages === null && (
                     <label className="detail-field">
-                      <span>Total de páginas de tu edición</span>
+                      <span>{t('detail.totalPagesLabel')}</span>
                       <input
                         type="number"
                         min={1}
                         max={100_000}
                         value={totalPagesInput}
                         onChange={(event) => setTotalPagesInput(event.target.value)}
-                        placeholder="Ej. 200"
+                        placeholder={t('preview.pagesPlaceholder')}
                         required
                       />
                     </label>
@@ -621,11 +622,11 @@ export function BookDetailModal({
                   {!(isFinished && totalPages === null) && (
                     <label className="detail-field">
                       <span>
-                        Página actual
+                        {t('detail.currentPageLabel')}
                         {totalPages
-                          ? ` (máx. ${totalPages})`
+                          ? t('detail.maxPagesSuffix', { max: totalPages })
                           : totalPagesInput
-                            ? ` (máx. ${totalPagesInput})`
+                            ? t('detail.maxPagesSuffix', { max: totalPagesInput })
                             : ''}
                       </span>
                       <input
@@ -644,8 +645,8 @@ export function BookDetailModal({
                   <div className="panel-actions">
                     <button type="submit" className="primary-button panel-submit" disabled={saving}>
                       {isFinished && totalPages === null
-                        ? 'Guardar total de páginas'
-                        : 'Guardar progreso'}
+                        ? t('detail.saveTotalPages')
+                        : t('detail.saveProgress')}
                     </button>
                   </div>
                 </form>
@@ -653,14 +654,11 @@ export function BookDetailModal({
 
               <div className="col-12 col-md-6">
                 <form className="detail-panel h-100" onSubmit={handleSaveDates}>
-                  <h3>Fechas de lectura</h3>
-                  <p className="panel-hint">
-                    Corrige manualmente las fechas. Deben ser coherentes con el estado
-                    actual y no pueden estar en el futuro.
-                  </p>
+                  <h3>{t('detail.datesHeading')}</h3>
+                  <p className="panel-hint">{t('detail.datesHint')}</p>
                   <div className="date-fields-grid">
                     <label className="detail-field">
-                      <span>Inicio</span>
+                      <span>{t('detail.startLabel')}</span>
                       <input
                         type="date"
                         max={todayUtc}
@@ -669,7 +667,7 @@ export function BookDetailModal({
                       />
                     </label>
                     <label className="detail-field">
-                      <span>Finalización</span>
+                      <span>{t('detail.finishLabel')}</span>
                       <input
                         type="date"
                         max={todayUtc}
@@ -688,10 +686,10 @@ export function BookDetailModal({
                         setFinishDateInput('')
                       }}
                     >
-                      Limpiar
+                      {t('detail.clearDates')}
                     </button>
                     <button type="submit" className="primary-button panel-submit" disabled={saving}>
-                      Guardar fechas
+                      {t('detail.saveDates')}
                     </button>
                   </div>
                 </form>
@@ -701,11 +699,11 @@ export function BookDetailModal({
             <section className="detail-reviews">
               <div className="detail-reviews-header">
                 <div>
-                  <h3>Reseñas</h3>
+                  <h3>{t('detail.reviewsHeading')}</h3>
                   <span>
                     {detail.reviews.length === 1
-                      ? '1 reseña en el catálogo'
-                      : `${detail.reviews.length} reseñas en el catálogo`}
+                      ? t('detail.oneCatalogReview')
+                      : t('detail.manyCatalogReviews', { count: detail.reviews.length })}
                   </span>
                 </div>
                 {myReview && !editingReview && (
@@ -718,7 +716,7 @@ export function BookDetailModal({
                         setEditingReview(true)
                       }}
                     >
-                      Editar mi reseña
+                      {t('detail.editMyReview')}
                     </button>
                     <button
                       type="button"
@@ -726,7 +724,7 @@ export function BookDetailModal({
                       disabled={saving}
                       onClick={handleDeleteReview}
                     >
-                      Eliminar
+                      {t('detail.deleteReview')}
                     </button>
                   </div>
                 )}
@@ -735,14 +733,18 @@ export function BookDetailModal({
               {(!myReview || editingReview) && (
                 <form className="review-form" onSubmit={handleSaveReview}>
                   <div className="rating-row">
-                    <span>Calificación</span>
-                    <div className="star-picker" role="group" aria-label="Calificación de 1 a 5 estrellas">
+                    <span>{t('detail.ratingLabel')}</span>
+                    <div className="star-picker" role="group" aria-label={t('detail.starGroupAria')}>
                       {[1, 2, 3, 4, 5].map((value) => (
                         <button
                           key={value}
                           type="button"
                           className={`star-button ${ratingInput !== null && value <= ratingInput ? 'active' : ''}`}
-                          aria-label={`${value} ${value === 1 ? 'estrella' : 'estrellas'}`}
+                          aria-label={
+                            value === 1
+                              ? t('detail.starOneAria')
+                              : t('detail.starManyAria', { count: value })
+                          }
                           aria-pressed={ratingInput === value}
                           onClick={() =>
                             setRatingInput((current) => (current === value ? null : value))
@@ -757,20 +759,20 @@ export function BookDetailModal({
                           className="muted-link-button"
                           onClick={() => setRatingInput(null)}
                         >
-                          Quitar
+                          {t('common.remove')}
                         </button>
                       )}
                     </div>
                   </div>
 
                   <label className="detail-field">
-                    <span>Comentario</span>
+                    <span>{t('detail.commentLabel')}</span>
                     <textarea
                       rows={3}
                       maxLength={5000}
                       value={contentInput}
                       onChange={(event) => setContentInput(event.target.value)}
-                      placeholder="¿Qué te pareció este libro?"
+                      placeholder={t('detail.commentPlaceholder')}
                     />
                   </label>
 
@@ -781,7 +783,7 @@ export function BookDetailModal({
                         checked={spoilersInput}
                         onChange={(event) => setSpoilersInput(event.target.checked)}
                       />
-                      <span>Contiene spoilers</span>
+                      <span>{t('detail.containsSpoilers')}</span>
                     </label>
                     <div className="panel-actions">
                       {editingReview && (
@@ -793,7 +795,7 @@ export function BookDetailModal({
                             setEditingReview(false)
                           }}
                         >
-                          Cancelar
+                          {t('common.cancel')}
                         </button>
                       )}
                       <button
@@ -801,7 +803,7 @@ export function BookDetailModal({
                         className="primary-button panel-submit"
                         disabled={saving}
                       >
-                        {myReview ? 'Guardar cambios' : 'Publicar reseña'}
+                        {myReview ? t('detail.saveChanges') : t('detail.publishReview')}
                       </button>
                     </div>
                   </div>
@@ -809,9 +811,7 @@ export function BookDetailModal({
               )}
 
               {detail.reviews.length === 0 ? (
-                <p className="empty-reviews">
-                  Todavía no hay reseñas para este libro. ¡Sé el primero en opinar!
-                </p>
+                <p className="empty-reviews">{t('detail.emptyReviews')}</p>
               ) : (
                 <div className="reviews-list">
                   {detail.reviews.map((review) => {
@@ -830,15 +830,15 @@ export function BookDetailModal({
                             >
                               {review.username}
                             </button>
-                            {isMine && <span className="mine-badge">Tú</span>}
+                            {isMine && <span className="mine-badge">{t('common.you')}</span>}
                             <span className="review-date">
-                              {formatDateTime(review.created_at)}
+                              {formatDateTime(review.created_at, locale)}
                             </span>
                           </div>
                           {review.rating !== null && (
                             <span
                               className="review-stars"
-                              aria-label={`${review.rating} de 5 estrellas`}
+                              aria-label={t('preview.starsAria', { rating: review.rating })}
                             >
                               {'★'.repeat(review.rating)}
                               {'☆'.repeat(5 - review.rating)}
@@ -846,10 +846,10 @@ export function BookDetailModal({
                           )}
                         </div>
 
-                        {review.content && (
-                          hideSpoiler ? (
+                        {review.content &&
+                          (hideSpoiler ? (
                             <div className="spoiler-box">
-                              <span>Esta reseña contiene spoilers.</span>
+                              <span>{t('common.spoilerWarning')}</span>
                               <button
                                 type="button"
                                 className="text-button"
@@ -860,13 +860,12 @@ export function BookDetailModal({
                                   }))
                                 }
                               >
-                                Mostrar reseña
+                                {t('common.showReview')}
                               </button>
                             </div>
                           ) : (
                             <p className="review-content">{review.content}</p>
-                          )
-                        )}
+                          ))}
                       </article>
                     )
                   })}

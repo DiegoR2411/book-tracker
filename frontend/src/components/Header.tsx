@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useI18n } from '../i18n/useI18n'
 import type { ApiStatus, Theme, UserProfile } from '../types/api'
 
 interface HeaderProps {
@@ -18,6 +19,7 @@ export function Header({
   onOpenProfile,
   onSignOut,
 }: HeaderProps) {
+  const { language, toggleLanguage, t } = useI18n()
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const label = user?.display_name || user?.username || ''
   const initial = label ? label.charAt(0).toUpperCase() : ''
@@ -34,7 +36,7 @@ export function Header({
   return (
     <>
       <header className="topbar d-flex flex-column flex-sm-row">
-        <a className="brand" href="/" aria-label="Book Tracker, inicio">
+        <a className="brand" href="/" aria-label={t('header.homeAria')}>
           <span className="brand-mark">B</span>
           <span>BookTracker</span>
         </a>
@@ -42,19 +44,30 @@ export function Header({
           <span className={`api-status api-${apiStatus}`} role="status">
             <i />
             {apiStatus === 'checking'
-              ? 'Conectando API'
+              ? t('header.apiChecking')
               : apiStatus === 'online'
-                ? 'API conectada'
-                : 'API desconectada'}
+                ? t('header.apiOnline')
+                : t('header.apiOffline')}
           </span>
           <button
+            type="button"
+            className="text-button lang-button"
+            onClick={toggleLanguage}
+            aria-label={t('header.switchLangAria')}
+          >
+            {language === 'es' ? 'EN' : 'ES'}
+          </button>
+          <button
+            type="button"
             className="theme-button"
             onClick={onToggleTheme}
-            aria-label={theme === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'}
+            aria-label={
+              theme === 'light' ? t('header.enableDarkAria') : t('header.enableLightAria')
+            }
             aria-pressed={theme === 'dark'}
           >
             <span aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
-            <span>{theme === 'light' ? 'Modo oscuro' : 'Modo claro'}</span>
+            <span>{theme === 'light' ? t('header.darkMode') : t('header.lightMode')}</span>
           </button>
           {user && (
             <>
@@ -62,7 +75,7 @@ export function Header({
                 type="button"
                 className="profile-trigger"
                 onClick={onOpenProfile}
-                aria-label="Abrir mi perfil"
+                aria-label={t('header.openProfileAria')}
               >
                 <span className="profile-avatar-mini" aria-hidden="true">
                   {initial}
@@ -74,7 +87,7 @@ export function Header({
                 className="text-button"
                 onClick={() => setConfirmingSignOut(true)}
               >
-                Salir
+                {t('header.signOut')}
               </button>
             </>
           )}
@@ -96,23 +109,23 @@ export function Header({
             aria-labelledby="signout-confirm-title"
           >
             <div className="detail-modal-header">
-              <span className="section-kicker">CERRAR SESIÓN</span>
+              <span className="section-kicker">{t('signOut.kicker')}</span>
               <button
                 type="button"
                 className="modal-close-button"
                 onClick={() => setConfirmingSignOut(false)}
-                aria-label="Cerrar"
+                aria-label={t('common.close')}
               >
                 ×
               </button>
             </div>
             <div className="detail-modal-body">
               <h2 id="signout-confirm-title" className="confirm-modal-title">
-                ¿Seguro que quieres salir?
+                {t('signOut.title')}
               </h2>
               <p className="confirm-modal-text">
-                Se cerrará tu sesión actual como <strong>@{user.username}</strong>.
-                Tendrás que volver a iniciar sesión para acceder a tu biblioteca.
+                {t('signOut.bodyBefore')} <strong>@{user.username}</strong>.{' '}
+                {t('signOut.bodyAfter')}
               </p>
               <div className="panel-actions">
                 <button
@@ -120,7 +133,7 @@ export function Header({
                   className="text-button"
                   onClick={() => setConfirmingSignOut(false)}
                 >
-                  Cancelar
+                  {t('signOut.cancel')}
                 </button>
                 <button
                   type="button"
@@ -130,7 +143,7 @@ export function Header({
                     onSignOut()
                   }}
                 >
-                  Cerrar sesión
+                  {t('signOut.confirm')}
                 </button>
               </div>
             </div>

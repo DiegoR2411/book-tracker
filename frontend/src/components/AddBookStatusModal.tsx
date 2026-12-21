@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { orderedStatuses, statusLabels } from '../types/api'
+import { useI18n } from '../i18n/useI18n'
+import { orderedStatuses } from '../types/api'
 import type { OpenLibraryBook, ReadingStatus } from '../types/api'
 import { BookCover } from './BookCover'
 
@@ -14,20 +15,13 @@ interface AddBookStatusModalProps {
   ) => void
 }
 
-const statusDescriptions: Record<ReadingStatus, string> = {
-  want_to_read: 'Guardar para leer más adelante',
-  reading: 'Empiezas hoy (registra fecha de inicio)',
-  finished: 'Ya lo leíste (se marca al 100% con fecha de hoy)',
-  on_hold: 'Lo empezaste pero está en pausa',
-  dropped: 'Decidiste no continuarlo',
-}
-
 export function AddBookStatusModal({
   book,
   busy,
   onClose,
   onSelectStatus,
 }: AddBookStatusModalProps) {
+  const { t, getStatusLabel } = useI18n()
   const [totalPagesInput, setTotalPagesInput] = useState('')
 
   useEffect(() => {
@@ -60,12 +54,12 @@ export function AddBookStatusModal({
         aria-labelledby="add-status-title"
       >
         <div className="detail-modal-header">
-          <span className="section-kicker">AÑADIR A TU BIBLIOTECA</span>
+          <span className="section-kicker">{t('addModal.kicker')}</span>
           <button
             type="button"
             className="modal-close-button"
             onClick={onClose}
-            aria-label="Cerrar"
+            aria-label={t('common.close')}
           >
             ×
           </button>
@@ -76,25 +70,25 @@ export function AddBookStatusModal({
             <BookCover book={book} />
             <div className="add-status-book-info">
               <h2 id="add-status-title">{book.title}</h2>
-              <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
+              <p>{book.author_names.join(', ') || t('common.unknownAuthor')}</p>
             </div>
           </div>
 
           {book.total_pages === null && (
             <label className="detail-field">
-              <span>Total de páginas de tu edición (opcional)</span>
+              <span>{t('addModal.totalPagesOptional')}</span>
               <input
                 type="number"
                 min={1}
                 max={100_000}
                 value={totalPagesInput}
                 onChange={(event) => setTotalPagesInput(event.target.value)}
-                placeholder="Ej. 200 (si el catálogo no lo tiene)"
+                placeholder={t('addModal.totalPagesPlaceholder')}
               />
             </label>
           )}
 
-          <p className="add-status-prompt">¿En qué estado quieres añadir este libro?</p>
+          <p className="add-status-prompt">{t('addModal.prompt')}</p>
 
           <div className="status-choice-list">
             {orderedStatuses.map((status) => (
@@ -107,9 +101,9 @@ export function AddBookStatusModal({
               >
                 <span className="status-choice-top">
                   <i className={`dot dot-${status}`} />
-                  <strong>{statusLabels[status]}</strong>
+                  <strong>{getStatusLabel(status)}</strong>
                 </span>
-                <span className="status-choice-hint">{statusDescriptions[status]}</span>
+                <span className="status-choice-hint">{t(`statusDesc.${status}`)}</span>
               </button>
             ))}
           </div>

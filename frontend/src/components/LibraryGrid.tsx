@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { orderedStatuses, statusLabels } from '../types/api'
+import { useI18n } from '../i18n/useI18n'
+import { orderedStatuses } from '../types/api'
 import type {
   LibraryEntry,
   LibrarySort,
@@ -46,6 +47,7 @@ export function LibraryGrid({
   onSelectEntry,
   onRemoveEntry,
 }: LibraryGridProps) {
+  const { t, getStatusLabel } = useI18n()
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
   const [removingId, setRemovingId] = useState<number | null>(null)
   const [rereadingId, setRereadingId] = useState<number | null>(null)
@@ -95,17 +97,20 @@ export function LibraryGrid({
   return (
     <>
       <div className="subsection-title collection-title">
-        <h3>Mis lecturas</h3>
+        <h3>{t('library.myReads')}</h3>
         <span>
           {library.length
-            ? `${filteredLibrary.length} de ${library.length} libros`
-            : 'Tu colección empieza con una historia'}
+            ? t('library.filteredCount', {
+                shown: filteredLibrary.length,
+                total: library.length,
+              })
+            : t('library.emptySubtitle')}
         </span>
       </div>
 
       {library.length > 0 && (
         <div className="library-toolbar">
-          <div className="filter-pills" role="tablist" aria-label="Filtrar por estado">
+          <div className="filter-pills" role="tablist" aria-label={t('library.filterAria')}>
             <button
               type="button"
               role="tab"
@@ -113,7 +118,7 @@ export function LibraryGrid({
               className={`filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
               onClick={() => onStatusFilterChange('all')}
             >
-              Todos <span>{library.length}</span>
+              {t('library.filterAll')} <span>{library.length}</span>
             </button>
             {orderedStatuses.map((status) => (
               <button
@@ -125,7 +130,7 @@ export function LibraryGrid({
                 onClick={() => onStatusFilterChange(status)}
               >
                 <i className={`dot dot-${status}`} />
-                {statusLabels[status]} <span>{counts[status]}</span>
+                {getStatusLabel(status)} <span>{counts[status]}</span>
               </button>
             ))}
             <button
@@ -136,7 +141,7 @@ export function LibraryGrid({
               onClick={() => onStatusFilterChange('rereads')}
             >
               <i className="dot dot-reread" />
-              Relecturas <span>{rereadCount}</span>
+              {t('library.filterRereads')} <span>{rereadCount}</span>
             </button>
           </div>
 
@@ -146,29 +151,29 @@ export function LibraryGrid({
               className="library-filter-input"
               value={libraryQuery}
               onChange={(event) => onLibraryQueryChange(event.target.value)}
-              placeholder="Filtrar en tu biblioteca..."
-              aria-label="Filtrar libros en tu biblioteca"
+              placeholder={t('library.filterInputPlaceholder')}
+              aria-label={t('library.filterInputAria')}
             />
             <select
               className="library-sort-select"
               value={sortBy}
               onChange={(event) => onSortByChange(event.target.value as LibrarySort)}
-              aria-label="Ordenar biblioteca"
+              aria-label={t('library.sortAria')}
             >
-              <option value="recent">Recién agregados</option>
-              <option value="title">Título (A–Z)</option>
-              <option value="author">Autor (A–Z)</option>
-              <option value="progress">Mayor progreso</option>
-              <option value="rating">Mejor calificados</option>
-              <option value="year">Año de publicación</option>
+              <option value="recent">{t('library.sortRecent')}</option>
+              <option value="title">{t('library.sortTitle')}</option>
+              <option value="author">{t('library.sortAuthor')}</option>
+              <option value="progress">{t('library.sortProgress')}</option>
+              <option value="rating">{t('library.sortRating')}</option>
+              <option value="year">{t('library.sortYear')}</option>
             </select>
             <button
               type="button"
               className="text-button"
               onClick={onExportCsv}
-              title="Descargar tu biblioteca en formato CSV"
+              title={t('library.exportCsvTitle')}
             >
-              ↓ Exportar CSV
+              {t('library.exportCsv')}
             </button>
           </div>
         </div>
@@ -177,13 +182,13 @@ export function LibraryGrid({
       {library.length === 0 ? (
         <div className="empty-library">
           <div className="empty-icon">✳</div>
-          <h3>Aún no hay libros en tus estantes</h3>
-          <p>Busca un título arriba y empieza a construir tu biblioteca personal.</p>
+          <h3>{t('library.emptyTitle')}</h3>
+          <p>{t('library.emptyBody')}</p>
         </div>
       ) : filteredLibrary.length === 0 ? (
         <div className="empty-library">
-          <h3>No hay libros que coincidan con este filtro</h3>
-          <p>Prueba cambiando el estado seleccionado o borrando el texto del filtro.</p>
+          <h3>{t('library.noMatchTitle')}</h3>
+          <p>{t('library.noMatchBody')}</p>
           <button
             type="button"
             className="text-button empty-reset-button"
@@ -192,7 +197,7 @@ export function LibraryGrid({
               onLibraryQueryChange('')
             }}
           >
-            Mostrar toda mi biblioteca
+            {t('library.resetFilter')}
           </button>
         </div>
       ) : (
@@ -217,7 +222,7 @@ export function LibraryGrid({
                     type="button"
                     className="cover-trigger"
                     onClick={() => onSelectEntry(entry)}
-                    aria-label={`Ver detalles de ${entry.book.title}`}
+                    aria-label={t('library.viewDetailsAria', { title: entry.book.title })}
                   >
                     <BookCover book={entry.book} />
                   </button>
@@ -226,20 +231,23 @@ export function LibraryGrid({
                       <span
                         className={`status-pill ${isRereading ? 'status-rereading' : `status-${entry.status}`}`}
                       >
-                        {isRereading ? 'Releyendo' : statusLabels[entry.status]}
+                        {isRereading ? t('status.rereading') : getStatusLabel(entry.status)}
                       </span>
                       <div className="card-badges-right">
                         {entry.user_rating !== null ? (
-                          <span className="card-rating" title="Tu calificación">
+                          <span className="card-rating" title={t('library.yourRatingTitle')}>
                             ★ {entry.user_rating}
                           </span>
                         ) : entry.book.average_rating !== null ? (
-                          <span className="card-rating card-rating-avg" title="Calificación promedio">
+                          <span
+                            className="card-rating card-rating-avg"
+                            title={t('library.avgRatingTitle')}
+                          >
                             ★ {entry.book.average_rating.toFixed(1)}
                           </span>
                         ) : null}
                         {entry.re_read_count > 0 && (
-                          <span className="reread-badge" title="Relecturas">
+                          <span className="reread-badge" title={t('library.rereadsTitle')}>
                             ↻ {entry.re_read_count}
                           </span>
                         )}
@@ -253,17 +261,17 @@ export function LibraryGrid({
                     >
                       <h4>{entry.book.title}</h4>
                     </button>
-                    <p>{entry.book.author_names.join(', ') || 'Autor desconocido'}</p>
+                    <p>{entry.book.author_names.join(', ') || t('common.unknownAuthor')}</p>
 
                     {(isFinished || totalPages || entry.current_page > 0) && (
                       <div className="progress-block">
                         <div className="progress-meta">
                           <span>
                             {totalPages
-                              ? `${displayPage} / ${totalPages} págs.`
+                              ? `${displayPage} / ${t('common.pagesShort', { count: totalPages })}`
                               : isFinished
-                                ? 'Completado'
-                                : `Página ${entry.current_page}`}
+                                ? t('common.completed')
+                                : t('common.pageNumber', { page: entry.current_page })}
                           </span>
                           {percent !== null && <span>{percent}%</span>}
                         </div>
@@ -289,7 +297,7 @@ export function LibraryGrid({
                           min={0}
                           max={totalPages}
                           value={quickPageValue}
-                          aria-label={`Actualizar página de ${entry.book.title}`}
+                          aria-label={t('library.quickPageAria', { title: entry.book.title })}
                           onChange={(event) =>
                             setQuickPages((current) => ({
                               ...current,
@@ -305,7 +313,7 @@ export function LibraryGrid({
                             quickPageValue === String(entry.current_page)
                           }
                         >
-                          {savingPageId === entry.id ? '...' : 'Guardar pág.'}
+                          {savingPageId === entry.id ? '...' : t('library.savePage')}
                         </button>
                       </form>
                     )}
@@ -316,19 +324,23 @@ export function LibraryGrid({
                         className="missing-pages-hint"
                         onClick={() => onSelectEntry(entry)}
                       >
-                        Sin total de páginas · añadir
+                        {t('library.missingPagesHint')}
                       </button>
                     )}
 
                     {(entry.start_date || entry.finish_date) && (
                       <div className="card-dates">
-                        {entry.start_date && <span>Inicio: {entry.start_date}</span>}
-                        {entry.finish_date && <span>Fin: {entry.finish_date}</span>}
+                        {entry.start_date && (
+                          <span>{t('library.startDate', { date: entry.start_date })}</span>
+                        )}
+                        {entry.finish_date && (
+                          <span>{t('library.finishDate', { date: entry.finish_date })}</span>
+                        )}
                       </div>
                     )}
 
                     <label className="status-control">
-                      <span className="sr-only">Estado de lectura</span>
+                      <span className="sr-only">{t('library.readingStatusLabel')}</span>
                       <select
                         value={entry.status}
                         onChange={(event) =>
@@ -337,7 +349,7 @@ export function LibraryGrid({
                       >
                         {orderedStatuses.map((status) => (
                           <option value={status} key={status}>
-                            {statusLabels[status]}
+                            {getStatusLabel(status)}
                           </option>
                         ))}
                       </select>
@@ -350,7 +362,7 @@ export function LibraryGrid({
                           className="card-link-button"
                           onClick={() => onSelectEntry(entry)}
                         >
-                          Detalles
+                          {t('common.details')}
                         </button>
                         {isFinished && (
                           <button
@@ -359,28 +371,28 @@ export function LibraryGrid({
                             disabled={rereadingId === entry.id}
                             onClick={() => handleStartReread(entry)}
                           >
-                            {rereadingId === entry.id ? '...' : '↻ Volver a leer'}
+                            {rereadingId === entry.id ? '...' : t('common.rereadAction')}
                           </button>
                         )}
                       </div>
 
                       {confirmingId === entry.id ? (
                         <span className="confirm-remove">
-                          <span>¿Quitar?</span>
+                          <span>{t('common.removeConfirm')}</span>
                           <button
                             type="button"
                             className="danger-link-button"
                             disabled={removingId === entry.id}
                             onClick={() => handleConfirmRemove(entry)}
                           >
-                            {removingId === entry.id ? '...' : 'Sí'}
+                            {removingId === entry.id ? '...' : t('common.yes')}
                           </button>
                           <button
                             type="button"
                             className="muted-link-button"
                             onClick={() => setConfirmingId(null)}
                           >
-                            No
+                            {t('common.no')}
                           </button>
                         </span>
                       ) : (
@@ -389,7 +401,7 @@ export function LibraryGrid({
                           className="muted-link-button"
                           onClick={() => setConfirmingId(entry.id)}
                         >
-                          Quitar
+                          {t('common.remove')}
                         </button>
                       )}
                     </div>

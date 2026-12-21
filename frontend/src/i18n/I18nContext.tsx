@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { I18nContext } from './context'
+import type { I18nContextValue } from './context'
 import type { Language } from './translations'
-import { I18nContext, translate } from './useI18n'
-import type { I18nContextValue } from './useI18n'
+import { translate } from './useI18n'
 
 const STORAGE_KEY = 'book-tracker-lang'
+
+function readStoredLanguage(): Language {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'es'
+  } catch {
+    return 'es'
+  }
+}
 
 interface I18nProviderProps {
   children: ReactNode
@@ -12,15 +21,17 @@ interface I18nProviderProps {
 }
 
 export function I18nProvider({ children, initialLanguage }: I18nProviderProps) {
-  const [language, setLanguageState] = useState<Language>(() => {
-    if (initialLanguage) return initialLanguage
-    const stored = localStorage.getItem(STORAGE_KEY)
-    return stored === 'en' ? 'en' : 'es'
-  })
+  const [language, setLanguageState] = useState<Language>(
+    () => initialLanguage ?? readStoredLanguage(),
+  )
 
   useEffect(() => {
     document.documentElement.lang = language
-    localStorage.setItem(STORAGE_KEY, language)
+    try {
+      localStorage.setItem(STORAGE_KEY, language)
+    } catch {
+      // Ignore storage quota/privacy restrictions.
+    }
   }, [language])
 
   const setLanguage = useCallback((next: Language) => {

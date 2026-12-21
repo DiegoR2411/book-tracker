@@ -82,14 +82,14 @@ export function Header({
           )}
         </div>
         <div className="topbar-right">
-          <span className={`api-status api-${apiStatus}`} role="status">
-            <i />
-            {apiStatus === 'checking'
-              ? t('header.apiChecking')
-              : apiStatus === 'online'
-                ? t('header.apiOnline')
+          {apiStatus !== 'online' && (
+            <span className={`api-status api-${apiStatus}`} role="status">
+              <i />
+              {apiStatus === 'checking'
+                ? t('header.apiChecking')
                 : t('header.apiOffline')}
-          </span>
+            </span>
+          )}
           <button
             type="button"
             className="text-button lang-button"

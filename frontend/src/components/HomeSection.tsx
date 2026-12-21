@@ -28,6 +28,7 @@ interface HomeSectionProps {
   onQuickProgress: (entry: LibraryEntry, currentPage: number) => Promise<void>
   onUpdateStatus: (entry: LibraryEntry, status: ReadingStatus) => void
   onOpenProfile: () => void
+  onConfigureGoal?: () => void
   onNavigateTab: (tab: WorkspaceTab) => void
   onPreviewBook: (book: OpenLibraryBook) => void
   onAddBook: (book: OpenLibraryBook) => void
@@ -48,6 +49,7 @@ export function HomeSection({
   onQuickProgress,
   onUpdateStatus,
   onOpenProfile,
+  onConfigureGoal,
   onNavigateTab,
   onPreviewBook,
   onAddBook,
@@ -327,7 +329,7 @@ export function HomeSection({
                   <button
                     type="button"
                     className="card-link-button"
-                    onClick={onOpenProfile}
+                    onClick={onConfigureGoal ?? onOpenProfile}
                   >
                     {t('home.editGoal')}
                   </button>
@@ -343,7 +345,7 @@ export function HomeSection({
                 <button
                   type="button"
                   className="text-button align-self-start"
-                  onClick={onOpenProfile}
+                  onClick={onConfigureGoal ?? onOpenProfile}
                 >
                   {t('home.setGoal')}
                 </button>

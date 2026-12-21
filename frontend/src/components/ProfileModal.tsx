@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   changeMyPassword,
@@ -11,7 +11,7 @@ import type { PublicUserProfile, UserProfile } from '../types/api'
 import { BookCover } from './BookCover'
 
 export type ProfileTarget =
-  | { mode: 'me' }
+  | { mode: 'me'; focusGoal?: boolean }
   | { mode: 'public'; username: string }
 
 interface ProfileModalProps {
@@ -51,8 +51,13 @@ export function ProfileModal({
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [editingGoal, setEditingGoal] = useState(
+    target.mode === 'me' && Boolean(target.focusGoal),
+  )
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const goalQuickInputRef = useRef<HTMLInputElement | null>(null)
+  const goalTouchedRef = useRef(false)
 
   const [usernameInput, setUsernameInput] = useState(currentUser?.username ?? '')
   const [displayNameInput, setDisplayNameInput] = useState(currentUser?.display_name ?? '')
@@ -73,11 +78,13 @@ export function ProfileModal({
   const [lookupUsername, setLookupUsername] = useState('')
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
 
-  function syncEditForm(profile: UserProfile) {
+  function syncEditForm(profile: UserProfile, preserveGoal = false) {
     setUsernameInput(profile.username)
     setDisplayNameInput(profile.display_name ?? '')
     setFavoriteGenreInput(profile.favorite_genre ?? '')
-    setGoalInput(profile.annual_reading_goal ? String(profile.annual_reading_goal) : '')
+    if (!preserveGoal) {
+      setGoalInput(profile.annual_reading_goal ? String(profile.annual_reading_goal) : '')
+    }
     setBioInput(profile.bio ?? '')
     setIsPublicInput(profile.is_public)
   }
@@ -90,7 +97,7 @@ export function ProfileModal({
         .then((loaded) => {
           if (!active) return
           setMyProfile(loaded)
-          syncEditForm(loaded)
+          syncEditForm(loaded, goalTouchedRef.current)
           onProfileUpdated(loaded)
         })
         .catch((cause: unknown) => {
@@ -120,6 +127,12 @@ export function ProfileModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, token, onProfileUpdated])
+
+  useEffect(() => {
+    if (editingGoal && myProfile) {
+      goalQuickInputRef.current?.focus()
+    }
+  }, [editingGoal, myProfile])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -157,15 +170,67 @@ export function ProfileModal({
         token,
       )
       setMyProfile(updated)
+      goalTouchedRef.current = false
       syncEditForm(updated)
       onProfileUpdated(updated)
       setEditing(false)
+      setEditingGoal(false)
       setNotice(t('profile.updated'))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('profile.updateError'))
     } finally {
       setSaving(false)
     }
+  }
+
+  async function saveAnnualGoal(parsedGoal: number | null) {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await updateMyProfile({ annual_reading_goal: parsedGoal }, token)
+      setMyProfile(updated)
+      goalTouchedRef.current = false
+      syncEditForm(updated)
+      onProfileUpdated(updated)
+      setEditingGoal(false)
+      setNotice(parsedGoal === null ? t('profile.goalCleared') : t('profile.goalUpdated'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('profile.updateError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveGoal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmedGoal = goalInput.trim()
+    if (!trimmedGoal) {
+      if (myProfile?.annual_reading_goal !== null && myProfile?.annual_reading_goal !== undefined) {
+        await saveAnnualGoal(null)
+        return
+      }
+      setError(t('profile.invalidGoal'))
+      return
+    }
+    const parsedGoal = Number.parseInt(trimmedGoal, 10)
+    if (Number.isNaN(parsedGoal) || parsedGoal < 1 || parsedGoal > 1000) {
+      setError(t('profile.invalidGoal'))
+      return
+    }
+    await saveAnnualGoal(parsedGoal)
+  }
+
+  function openGoalEditor() {
+    if (myProfile) {
+      setGoalInput(
+        myProfile.annual_reading_goal ? String(myProfile.annual_reading_goal) : '',
+      )
+    }
+    goalTouchedRef.current = false
+    setEditing(false)
+    setEditingGoal(true)
+    setError('')
   }
 
   async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
@@ -313,6 +378,7 @@ export function ProfileModal({
                         className="primary-button panel-submit"
                         onClick={() => {
                           if (myProfile) syncEditForm(myProfile)
+                          setEditingGoal(false)
                           setEditing((current) => !current)
                         }}
                       >
@@ -450,23 +516,127 @@ export function ProfileModal({
               </form>
             )}
 
-            {goal !== null && goalPercent !== null && (
+            {target.mode === 'me' ? (
               <section className="goal-card">
-                <div className="goal-card-top">
-                  <div>
+                {editingGoal ? (
+                  <form className="goal-edit-form" onSubmit={handleSaveGoal}>
                     <span className="section-kicker">
                       {t('profile.goalKicker', { year: CURRENT_YEAR })}
                     </span>
-                    <h3>
-                      {t('profile.goalProgress', { finished: finishedThisYear, goal })}
-                    </h3>
-                  </div>
-                  <strong className="goal-percent">{goalPercent}%</strong>
-                </div>
-                <div className="progress-track goal-track" aria-hidden="true">
-                  <div className="progress-fill" style={{ width: `${goalPercent}%` }} />
-                </div>
+                    <label className="detail-field">
+                      <span>{t('profile.annualGoal', { year: CURRENT_YEAR })}</span>
+                      <input
+                        ref={goalQuickInputRef}
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={goalInput}
+                        onChange={(event) => {
+                          goalTouchedRef.current = true
+                          setGoalInput(event.target.value)
+                        }}
+                        placeholder={t('profile.annualGoalPlaceholder')}
+                      />
+                    </label>
+                    <p className="panel-hint">{t('profile.goalHint')}</p>
+                    <div className="goal-edit-actions">
+                      {goal !== null && (
+                        <button
+                          type="button"
+                          className="card-link-button"
+                          disabled={saving}
+                          onClick={() => void saveAnnualGoal(null)}
+                        >
+                          {t('profile.goalRemove')}
+                        </button>
+                      )}
+                      <div className="panel-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            goalTouchedRef.current = false
+                            setGoalInput(goal ? String(goal) : '')
+                            setEditingGoal(false)
+                            setError('')
+                          }}
+                        >
+                          {t('common.cancel')}
+                        </button>
+                        <button
+                          type="submit"
+                          className="primary-button panel-submit"
+                          disabled={saving}
+                        >
+                          {saving ? t('common.saving') : t('profile.goalSave')}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : goal !== null && goalPercent !== null ? (
+                  <>
+                    <div className="goal-card-top">
+                      <div>
+                        <span className="section-kicker">
+                          {t('profile.goalKicker', { year: CURRENT_YEAR })}
+                        </span>
+                        <h3>
+                          {t('profile.goalProgress', { finished: finishedThisYear, goal })}
+                        </h3>
+                      </div>
+                      <strong className="goal-percent">{goalPercent}%</strong>
+                    </div>
+                    <div className="progress-track goal-track" aria-hidden="true">
+                      <div className="progress-fill" style={{ width: `${goalPercent}%` }} />
+                    </div>
+                    <div className="home-goal-footer">
+                      <span />
+                      <button
+                        type="button"
+                        className="card-link-button"
+                        onClick={openGoalEditor}
+                      >
+                        {t('home.editGoal')}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span className="section-kicker">
+                      {t('profile.goalKicker', { year: CURRENT_YEAR })}
+                    </span>
+                    <h3>{t('home.goalUnsetTitle', { year: CURRENT_YEAR })}</h3>
+                    <p className="panel-hint">{t('home.goalUnsetBody')}</p>
+                    <button
+                      type="button"
+                      className="text-button align-self-start"
+                      onClick={openGoalEditor}
+                    >
+                      {t('home.setGoal')}
+                    </button>
+                  </>
+                )}
               </section>
+            ) : (
+              goal !== null &&
+              goalPercent !== null && (
+                <section className="goal-card">
+                  <div className="goal-card-top">
+                    <div>
+                      <span className="section-kicker">
+                        {t('profile.goalKicker', { year: CURRENT_YEAR })}
+                      </span>
+                      <h3>
+                        {t('profile.goalProgress', { finished: finishedThisYear, goal })}
+                      </h3>
+                    </div>
+                    <strong className="goal-percent">{goalPercent}%</strong>
+                  </div>
+                  <div className="progress-track goal-track" aria-hidden="true">
+                    <div className="progress-fill" style={{ width: `${goalPercent}%` }} />
+                  </div>
+                </section>
+              )
             )}
 
             <section className="stats-grid" aria-label={t('profile.statsAria')}>

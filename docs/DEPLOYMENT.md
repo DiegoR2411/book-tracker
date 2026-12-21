@@ -70,20 +70,51 @@ Reload Caddy (`sudo systemctl reload caddy`). Caddy automatically provisions and
 
 ---
 
-## 3. Option B — Managed PaaS (Render / Railway / Fly.io)
+## 3. Option B — Free-Tier Managed Stack ($0/month, no credit card)
 
-Best for zero server maintenance.
+Best for launching quickly at zero cost (Vercel or Cloudflare Pages + Render + Neon + Resend).
 
-1. **PostgreSQL**: Provision a managed PostgreSQL 16/17 database (Neon, Supabase, Render Postgres, or Railway Postgres).
-2. **Backend API service**:
-   - Build context: `./backend`, Dockerfile target: `prod`
-   - Pre-deploy / release command: `alembic upgrade head`
-   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers`
-   - Healthcheck path: `/health`
-   - Environment variables: `APP_ENV=production`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `SECRET_KEY`, `TRUST_PROXY_HEADERS=true`, `CORS_ORIGINS=["https://your-frontend-domain.com"]`.
-3. **Frontend service**:
-   - Build context: `./frontend`, Dockerfile target: `prod` (or deploy `frontend/dist` to Cloudflare Pages / Vercel with `VITE_API_BASE_URL=https://api.your-domain.com`).
-   - If using `frontend/Dockerfile` (`prod` NGINX), make sure `api:8000` resolves on your private service network or point `VITE_API_BASE_URL` at your public API URL.
+### 1. Database — Neon PostgreSQL (Free)
+1. Create a free project on [Neon](https://neon.tech) (0.5 GB Postgres 17, never expires).
+2. Copy the **pooled or direct connection string** (`postgresql://...?sslmode=require`). The backend automatically converts `postgresql://` to `postgresql+psycopg://` and preserves `sslmode=require`.
+
+### 2. Backend API — Render Web Service (Free)
+1. In [Render](https://render.com), click **New → Web Service** and connect this GitHub repo.
+2. Configure:
+   - **Root Directory**: `backend`
+   - **Runtime**: `Docker`
+   - **Dockerfile Path**: `./Dockerfile` (uses the final `prod` stage)
+   - **Health Check Path**: `/health`
+   - **Instance Type**: `Free`
+3. Add environment variables:
+   ```env
+   APP_ENV=production
+   ENABLE_DOCS=false
+   DATABASE_URL=postgresql://...your-neon-url...?sslmode=require
+   SECRET_KEY=<output of: openssl rand -hex 32>
+   RUN_MIGRATIONS_ON_STARTUP=true
+   TRUST_PROXY_HEADERS=true
+   RATE_LIMIT_ENABLED=true
+   FRONTEND_BASE_URL=https://your-app.vercel.app
+   CORS_ORIGINS=["https://your-app.vercel.app"]
+   ```
+   Optional (for password reset emails over HTTPS):
+   ```env
+   RESEND_API_KEY=re_xxxxxxxxx
+   SMTP_FROM_EMAIL=BookTracker <onboarding@resend.dev>
+   ```
+   Note: `backend/entrypoint.sh` automatically binds to Render's `$PORT` and runs `alembic upgrade head` when `RUN_MIGRATIONS_ON_STARTUP=true`.
+
+### 3. Frontend — Vercel or Cloudflare Pages (Free)
+1. Import this GitHub repo in [Vercel](https://vercel.com) or [Cloudflare Pages](https://pages.cloudflare.com).
+2. Configure:
+   - **Root Directory**: `frontend`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - **Environment Variable**: `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
+3. After your first frontend deploy, copy the live frontend URL back into Render's `FRONTEND_BASE_URL` and `CORS_ORIGINS` (e.g. `["https://your-app.vercel.app"]`) and redeploy the backend.
+
+> Note: Render's free web service sleeps after 15 minutes of inactivity (~30–50s cold start on the first visit). The frontend automatically retries `/health` while waking the server. When you grow, upgrading just the backend service (or moving to Option A) removes cold starts with zero code changes.
 
 ---
 

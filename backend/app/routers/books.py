@@ -56,7 +56,13 @@ def search_catalog(
     )
 
 
-@router.get("/{open_library_id}", response_model=BookPreviewResponse)
+@router.get(
+    "/{open_library_id}",
+    response_model=BookPreviewResponse,
+    dependencies=[
+        Depends(rate_limit("books_preview", max_requests=30, window_seconds=60))
+    ],
+)
 def get_catalog_book_preview(
     open_library_id: Annotated[str, Path(pattern=r"^OL[0-9]+W$", max_length=20)],
     db: Session = Depends(get_db),

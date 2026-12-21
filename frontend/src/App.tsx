@@ -5,10 +5,12 @@ import { checkApiHealth } from './api/client'
 import {
   addLibraryBook,
   listLibraryEntries,
+  removeLibraryEntry,
   searchCatalogBooks,
   updateLibraryStatus,
 } from './api/library'
 import { AuthCard } from './components/AuthCard'
+import { BookDetailModal } from './components/BookDetailModal'
 import { Header } from './components/Header'
 import { LibraryGrid } from './components/LibraryGrid'
 import { SearchResults } from './components/SearchResults'
@@ -18,6 +20,7 @@ import type {
   LibraryEntry,
   OpenLibraryBook,
   ReadingStatus,
+  StatusFilter,
   Theme,
   User,
 } from './types/api'
@@ -37,6 +40,9 @@ function App() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<OpenLibraryBook[]>([])
   const [library, setLibrary] = useState<LibraryEntry[]>([])
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [libraryQuery, setLibraryQuery] = useState('')
+  const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -146,12 +152,39 @@ function App() {
     }
   }
 
+  async function removeBook(entry: LibraryEntry) {
+    if (!token) return
+    setError('')
+    setNotice('')
+    try {
+      await removeLibraryEntry(entry.id, token)
+      setLibrary((current) => current.filter((item) => item.id !== entry.id))
+      setSelectedEntryId((current) => (current === entry.id ? null : current))
+      setNotice(`"${entry.book.title}" se quitó de tu biblioteca.`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo quitar el libro')
+    }
+  }
+
+  function handleEntryUpdated(updated: LibraryEntry) {
+    setLibrary((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+  }
+
+  function handleEntryRemovedFromModal(entryId: number, title: string) {
+    setLibrary((current) => current.filter((item) => item.id !== entryId))
+    setSelectedEntryId(null)
+    setNotice(`"${title}" se quitó de tu biblioteca.`)
+  }
+
   function signOut() {
     localStorage.removeItem('book-tracker-token')
     setUser(null)
     setLibrary([])
     setToken(null)
     setResults([])
+    setSelectedEntryId(null)
+    setStatusFilter('all')
+    setLibraryQuery('')
     setError('')
     setNotice('')
   }
@@ -163,6 +196,23 @@ function App() {
     },
     { want_to_read: 0, reading: 0, finished: 0, dropped: 0, on_hold: 0 },
   )
+
+  const existingOpenLibraryIds = new Set(
+    library
+      .map((entry) => entry.book.open_library_id)
+      .filter((id): id is string => Boolean(id)),
+  )
+
+  const normalizedFilter = libraryQuery.trim().toLowerCase()
+  const filteredLibrary = library.filter((entry) => {
+    if (statusFilter !== 'all' && entry.status !== statusFilter) return false
+    if (!normalizedFilter) return true
+    const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
+    const authorMatch = entry.book.author_names.some((name) =>
+      name.toLowerCase().includes(normalizedFilter),
+    )
+    return titleMatch || authorMatch
+  })
 
   return (
     <main className="app-shell container-fluid px-3 px-md-4 px-xl-5" data-theme={theme}>
@@ -230,7 +280,13 @@ function App() {
                 <i className="dot dot-finished" /> {counts.finished} terminados
               </span>
               <span>
-                <i className="dot dot-pending" /> {counts.want_to_read} pendientes
+                <i className="dot dot-want_to_read" /> {counts.want_to_read} pendientes
+              </span>
+              <span>
+                <i className="dot dot-on_hold" /> {counts.on_hold} en pausa
+              </span>
+              <span>
+                <i className="dot dot-dropped" /> {counts.dropped} abandonados
               </span>
             </div>
           </div>
@@ -256,9 +312,37 @@ function App() {
             </button>
           </form>
 
-          <SearchResults results={results} busy={busy} onAddBook={addBook} />
-          <LibraryGrid library={library} onUpdateStatus={updateStatus} />
+          <SearchResults
+            results={results}
+            existingOpenLibraryIds={existingOpenLibraryIds}
+            busy={busy}
+            onAddBook={addBook}
+          />
+          <LibraryGrid
+            library={library}
+            filteredLibrary={filteredLibrary}
+            statusFilter={statusFilter}
+            libraryQuery={libraryQuery}
+            counts={counts}
+            onStatusFilterChange={setStatusFilter}
+            onLibraryQueryChange={setLibraryQuery}
+            onUpdateStatus={updateStatus}
+            onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
+            onRemoveEntry={removeBook}
+          />
         </section>
+      )}
+
+      {selectedEntryId !== null && token && (
+        <BookDetailModal
+          key={selectedEntryId}
+          entryId={selectedEntryId}
+          token={token}
+          currentUser={user}
+          onClose={() => setSelectedEntryId(null)}
+          onEntryUpdated={handleEntryUpdated}
+          onEntryRemoved={handleEntryRemovedFromModal}
+        />
       )}
 
       <footer className="footer">

@@ -1,0 +1,686 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import {
+  getLibraryEntryDetail,
+  removeLibraryEntry,
+  updateLibraryDates,
+  updateLibraryProgress,
+  updateLibraryStatus,
+} from '../api/library'
+import {
+  createBookReview,
+  deleteBookReview,
+  updateBookReview,
+} from '../api/reviews'
+import { orderedStatuses, statusLabels } from '../types/api'
+import type {
+  LibraryBookDetail,
+  LibraryEntry,
+  ReadingStatus,
+  Review,
+  User,
+} from '../types/api'
+import { BookCover } from './BookCover'
+
+interface BookDetailModalProps {
+  entryId: number
+  token: string
+  currentUser: User | null
+  onClose: () => void
+  onEntryUpdated: (entry: LibraryEntry) => void
+  onEntryRemoved: (entryId: number, title: string) => void
+}
+
+function getTodayUtcDate(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function formatDateTime(iso: string): string {
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return iso
+  return parsed.toLocaleDateString('es-ES', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
+export function BookDetailModal({
+  entryId,
+  token,
+  currentUser,
+  onClose,
+  onEntryUpdated,
+  onEntryRemoved,
+}: BookDetailModalProps) {
+  const [detail, setDetail] = useState<LibraryBookDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [pageInput, setPageInput] = useState('0')
+  const [startDateInput, setStartDateInput] = useState('')
+  const [finishDateInput, setFinishDateInput] = useState('')
+
+  const [editingReview, setEditingReview] = useState(false)
+  const [ratingInput, setRatingInput] = useState<number | null>(null)
+  const [contentInput, setContentInput] = useState('')
+  const [spoilersInput, setSpoilersInput] = useState(false)
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
+  const [confirmRemove, setConfirmRemove] = useState(false)
+
+  const todayUtc = getTodayUtcDate()
+
+  function syncEntryFields(entry: LibraryEntry) {
+    setPageInput(String(entry.current_page))
+    setStartDateInput(entry.start_date ?? '')
+    setFinishDateInput(entry.finish_date ?? '')
+  }
+
+  function syncReviewForm(review: Review | undefined) {
+    if (review) {
+      setRatingInput(review.rating)
+      setContentInput(review.content ?? '')
+      setSpoilersInput(review.contains_spoilers)
+    } else {
+      setRatingInput(null)
+      setContentInput('')
+      setSpoilersInput(false)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    getLibraryEntryDetail(entryId, token)
+      .then((loaded) => {
+        if (!active) return
+        setDetail(loaded)
+        syncEntryFields(loaded)
+        const existing = currentUser
+          ? loaded.reviews.find((review) => review.user_id === currentUser.id)
+          : undefined
+        syncReviewForm(existing)
+      })
+      .catch((cause: unknown) => {
+        if (!active) return
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'No se pudo cargar el detalle del libro',
+        )
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [entryId, token, currentUser])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
+
+  const myReview =
+    detail && currentUser
+      ? detail.reviews.find((review) => review.user_id === currentUser.id)
+      : undefined
+
+  async function handleStatusChange(status: ReadingStatus) {
+    if (!detail) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await updateLibraryStatus(detail.id, status, token)
+      setDetail((current) => (current ? { ...current, ...updated } : current))
+      syncEntryFields(updated)
+      onEntryUpdated(updated)
+      setNotice('Estado de lectura actualizado.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el estado')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveProgress(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!detail) return
+    const parsedPage = Number.parseInt(pageInput, 10)
+    if (Number.isNaN(parsedPage) || parsedPage < 0) {
+      setError('Ingresa un número de página válido (0 o mayor).')
+      return
+    }
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await updateLibraryProgress(detail.id, parsedPage, token)
+      setDetail((current) => (current ? { ...current, ...updated } : current))
+      syncEntryFields(updated)
+      onEntryUpdated(updated)
+      setNotice('Progreso guardado.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo guardar el progreso')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveDates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!detail) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await updateLibraryDates(
+        detail.id,
+        {
+          start_date: startDateInput || null,
+          finish_date: finishDateInput || null,
+        },
+        token,
+      )
+      setDetail((current) => (current ? { ...current, ...updated } : current))
+      syncEntryFields(updated)
+      onEntryUpdated(updated)
+      setNotice('Fechas actualizadas.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudieron actualizar las fechas')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!detail) return
+    const normalizedContent = contentInput.trim() || null
+    if (ratingInput === null && normalizedContent === null) {
+      setError('Agrega una calificación (1 a 5) o un comentario para guardar tu reseña.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const payload = {
+        rating: ratingInput,
+        content: normalizedContent,
+        contains_spoilers: spoilersInput,
+      }
+      if (myReview) {
+        const updated = await updateBookReview(detail.book.id, myReview.id, payload, token)
+        setDetail((current) =>
+          current
+            ? {
+                ...current,
+                reviews: current.reviews.map((item) =>
+                  item.id === updated.id ? updated : item,
+                ),
+              }
+            : current,
+        )
+        syncReviewForm(updated)
+        setEditingReview(false)
+        setNotice('Reseña actualizada.')
+      } else {
+        const created = await createBookReview(detail.book.id, payload, token)
+        setDetail((current) =>
+          current ? { ...current, reviews: [created, ...current.reviews] } : current,
+        )
+        syncReviewForm(created)
+        setEditingReview(false)
+        setNotice('Reseña publicada.')
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo guardar la reseña')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDeleteReview() {
+    if (!detail || !myReview) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteBookReview(detail.book.id, myReview.id, token)
+      setDetail((current) =>
+        current
+          ? {
+              ...current,
+              reviews: current.reviews.filter((item) => item.id !== myReview.id),
+            }
+          : current,
+      )
+      syncReviewForm(undefined)
+      setEditingReview(false)
+      setNotice('Reseña eliminada.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la reseña')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleRemoveBook() {
+    if (!detail) return
+    setSaving(true)
+    setError('')
+    try {
+      await removeLibraryEntry(detail.id, token)
+      onEntryRemoved(detail.id, detail.book.title)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo quitar el libro')
+      setSaving(false)
+    }
+  }
+
+  const totalPages = detail?.book.total_pages ?? null
+  const percent =
+    detail && totalPages && totalPages > 0
+      ? Math.min(100, Math.round((detail.current_page / totalPages) * 100))
+      : null
+
+  return (
+    <div
+      className="modal-backdrop-layer"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="book-detail-title"
+      >
+        <div className="detail-modal-header">
+          <span className="section-kicker">DETALLES DEL LIBRO</span>
+          <button
+            type="button"
+            className="modal-close-button"
+            onClick={onClose}
+            aria-label="Cerrar detalles"
+          >
+            ×
+          </button>
+        </div>
+
+        {(error || notice) && (
+          <div
+            className={`feedback modal-feedback ${error ? 'feedback-error' : 'feedback-success'}`}
+            role="status"
+          >
+            <span>{error || notice}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setError('')
+                setNotice('')
+              }}
+              aria-label="Cerrar mensaje"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="modal-loading">Cargando información del libro...</div>
+        ) : !detail ? (
+          <div className="modal-loading">No se encontró la entrada solicitada.</div>
+        ) : (
+          <div className="detail-modal-body">
+            <div className="detail-hero">
+              <BookCover book={detail.book} />
+              <div className="detail-hero-info">
+                <span className={`status-pill status-${detail.status}`}>
+                  {statusLabels[detail.status]}
+                </span>
+                <h2 id="book-detail-title">{detail.book.title}</h2>
+                <p className="detail-authors">
+                  {detail.book.author_names.join(', ') || 'Autor desconocido'}
+                </p>
+                <div className="detail-meta-chips">
+                  {detail.book.publication_year && (
+                    <span>Año: {detail.book.publication_year}</span>
+                  )}
+                  {detail.book.total_pages && (
+                    <span>{detail.book.total_pages} páginas</span>
+                  )}
+                  {detail.book.isbn && <span>ISBN: {detail.book.isbn}</span>}
+                  {detail.book.language && (
+                    <span>Idioma: {detail.book.language.toUpperCase()}</span>
+                  )}
+                  {detail.re_read_count > 0 && (
+                    <span>Relecturas: {detail.re_read_count}</span>
+                  )}
+                  <span>Agregado: {formatDateTime(detail.added_at)}</span>
+                </div>
+
+                <div className="detail-hero-controls">
+                  <label className="detail-inline-field">
+                    <span>Estado</span>
+                    <select
+                      value={detail.status}
+                      disabled={saving}
+                      onChange={(event) =>
+                        handleStatusChange(event.target.value as ReadingStatus)
+                      }
+                    >
+                      {orderedStatuses.map((status) => (
+                        <option key={status} value={status}>
+                          {statusLabels[status]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {confirmRemove ? (
+                    <div className="detail-confirm-remove">
+                      <span>¿Quitar de tu biblioteca?</span>
+                      <button
+                        type="button"
+                        className="danger-button"
+                        disabled={saving}
+                        onClick={handleRemoveBook}
+                      >
+                        Sí, quitar
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setConfirmRemove(false)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-button danger-outline-button"
+                      onClick={() => setConfirmRemove(true)}
+                    >
+                      Quitar de mi biblioteca
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="detail-panels row g-3">
+              <div className="col-12 col-md-6">
+                <form className="detail-panel h-100" onSubmit={handleSaveProgress}>
+                  <h3>Progreso de lectura</h3>
+                  <p className="panel-hint">
+                    Actualizar páginas inicia la lectura automáticamente si el libro está
+                    pendiente, en pausa o abandonado.
+                  </p>
+                  {percent !== null && (
+                    <div className="progress-block">
+                      <div className="progress-meta">
+                        <span>
+                          {detail.current_page} / {totalPages} págs.
+                        </span>
+                        <span>{percent}%</span>
+                      </div>
+                      <div className="progress-track" aria-hidden="true">
+                        <div className="progress-fill" style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  <label className="detail-field">
+                    <span>Página actual{totalPages ? ` (máx. ${totalPages})` : ''}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={totalPages ?? 1_000_000}
+                      value={pageInput}
+                      onChange={(event) => setPageInput(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <div className="panel-actions">
+                    <button type="submit" className="primary-button panel-submit" disabled={saving}>
+                      Guardar progreso
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="col-12 col-md-6">
+                <form className="detail-panel h-100" onSubmit={handleSaveDates}>
+                  <h3>Fechas de lectura</h3>
+                  <p className="panel-hint">
+                    Corrige manualmente las fechas. Deben ser coherentes con el estado
+                    actual y no pueden estar en el futuro.
+                  </p>
+                  <div className="date-fields-grid">
+                    <label className="detail-field">
+                      <span>Inicio</span>
+                      <input
+                        type="date"
+                        max={todayUtc}
+                        value={startDateInput}
+                        onChange={(event) => setStartDateInput(event.target.value)}
+                      />
+                    </label>
+                    <label className="detail-field">
+                      <span>Finalización</span>
+                      <input
+                        type="date"
+                        max={todayUtc}
+                        value={finishDateInput}
+                        onChange={(event) => setFinishDateInput(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="panel-actions">
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={saving}
+                      onClick={() => {
+                        setStartDateInput('')
+                        setFinishDateInput('')
+                      }}
+                    >
+                      Limpiar
+                    </button>
+                    <button type="submit" className="primary-button panel-submit" disabled={saving}>
+                      Guardar fechas
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <section className="detail-reviews">
+              <div className="detail-reviews-header">
+                <div>
+                  <h3>Reseñas</h3>
+                  <span>
+                    {detail.reviews.length === 1
+                      ? '1 reseña en el catálogo'
+                      : `${detail.reviews.length} reseñas en el catálogo`}
+                  </span>
+                </div>
+                {myReview && !editingReview && (
+                  <div className="review-owner-actions">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        syncReviewForm(myReview)
+                        setEditingReview(true)
+                      }}
+                    >
+                      Editar mi reseña
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button danger-outline-button"
+                      disabled={saving}
+                      onClick={handleDeleteReview}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {(!myReview || editingReview) && (
+                <form className="review-form" onSubmit={handleSaveReview}>
+                  <div className="rating-row">
+                    <span>Calificación</span>
+                    <div className="star-picker" role="group" aria-label="Calificación de 1 a 5 estrellas">
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={`star-button ${ratingInput !== null && value <= ratingInput ? 'active' : ''}`}
+                          aria-label={`${value} ${value === 1 ? 'estrella' : 'estrellas'}`}
+                          aria-pressed={ratingInput === value}
+                          onClick={() =>
+                            setRatingInput((current) => (current === value ? null : value))
+                          }
+                        >
+                          ★
+                        </button>
+                      ))}
+                      {ratingInput !== null && (
+                        <button
+                          type="button"
+                          className="muted-link-button"
+                          onClick={() => setRatingInput(null)}
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="detail-field">
+                    <span>Comentario</span>
+                    <textarea
+                      rows={3}
+                      maxLength={5000}
+                      value={contentInput}
+                      onChange={(event) => setContentInput(event.target.value)}
+                      placeholder="¿Qué te pareció este libro?"
+                    />
+                  </label>
+
+                  <div className="review-form-footer">
+                    <label className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        checked={spoilersInput}
+                        onChange={(event) => setSpoilersInput(event.target.checked)}
+                      />
+                      <span>Contiene spoilers</span>
+                    </label>
+                    <div className="panel-actions">
+                      {editingReview && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            syncReviewForm(myReview)
+                            setEditingReview(false)
+                          }}
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        className="primary-button panel-submit"
+                        disabled={saving}
+                      >
+                        {myReview ? 'Guardar cambios' : 'Publicar reseña'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {detail.reviews.length === 0 ? (
+                <p className="empty-reviews">
+                  Todavía no hay reseñas para este libro. ¡Sé el primero en opinar!
+                </p>
+              ) : (
+                <div className="reviews-list">
+                  {detail.reviews.map((review) => {
+                    const isMine = currentUser?.id === review.user_id
+                    const hideSpoiler =
+                      review.contains_spoilers && !revealedSpoilers[review.id]
+
+                    return (
+                      <article className="review-card" key={review.id}>
+                        <div className="review-card-top">
+                          <div className="review-author-line">
+                            <strong>{review.username}</strong>
+                            {isMine && <span className="mine-badge">Tú</span>}
+                            <span className="review-date">
+                              {formatDateTime(review.created_at)}
+                            </span>
+                          </div>
+                          {review.rating !== null && (
+                            <span
+                              className="review-stars"
+                              aria-label={`${review.rating} de 5 estrellas`}
+                            >
+                              {'★'.repeat(review.rating)}
+                              {'☆'.repeat(5 - review.rating)}
+                            </span>
+                          )}
+                        </div>
+
+                        {review.content && (
+                          hideSpoiler ? (
+                            <div className="spoiler-box">
+                              <span>Esta reseña contiene spoilers.</span>
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() =>
+                                  setRevealedSpoilers((current) => ({
+                                    ...current,
+                                    [review.id]: true,
+                                  }))
+                                }
+                              >
+                                Mostrar reseña
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="review-content">{review.content}</p>
+                          )
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

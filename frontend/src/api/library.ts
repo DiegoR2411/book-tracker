@@ -1,4 +1,9 @@
-import type { LibraryEntry, ReadingStatus, SearchResponse } from '../types/api'
+import type {
+  LibraryBookDetail,
+  LibraryEntry,
+  ReadingStatus,
+  SearchResponse,
+} from '../types/api'
 import { apiRequest } from './client'
 
 export function searchCatalogBooks(
@@ -12,8 +17,19 @@ export function searchCatalogBooks(
   )
 }
 
-export function listLibraryEntries(token: string): Promise<LibraryEntry[]> {
-  return apiRequest<LibraryEntry[]>('/library', {}, token)
+export function listLibraryEntries(
+  token: string,
+  status?: ReadingStatus,
+): Promise<LibraryEntry[]> {
+  const params = status ? `?status=${encodeURIComponent(status)}` : ''
+  return apiRequest<LibraryEntry[]>(`/library${params}`, {}, token)
+}
+
+export function getLibraryEntryDetail(
+  entryId: number,
+  token: string,
+): Promise<LibraryBookDetail> {
+  return apiRequest<LibraryBookDetail>(`/library/${entryId}`, {}, token)
 }
 
 export function addLibraryBook(
@@ -40,6 +56,46 @@ export function updateLibraryStatus(
     {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    },
+    token,
+  )
+}
+
+export function updateLibraryProgress(
+  entryId: number,
+  currentPage: number,
+  token: string,
+): Promise<LibraryEntry> {
+  return apiRequest<LibraryEntry>(
+    `/library/${entryId}/progress`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ current_page: currentPage }),
+    },
+    token,
+  )
+}
+
+export function updateLibraryDates(
+  entryId: number,
+  payload: { start_date: string | null; finish_date: string | null },
+  token: string,
+): Promise<LibraryEntry> {
+  return apiRequest<LibraryEntry>(
+    `/library/${entryId}/dates`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token,
+  )
+}
+
+export function removeLibraryEntry(entryId: number, token: string): Promise<void> {
+  return apiRequest<void>(
+    `/library/${entryId}`,
+    {
+      method: 'DELETE',
     },
     token,
   )

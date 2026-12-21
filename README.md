@@ -76,7 +76,7 @@ Current progress:
 - Reading progress and start/completion dates implemented
 - Owner-scoped book details and reviews implemented
 - Initial API endpoints available
-- Initial React frontend for authentication, book search, and personal library management implemented
+- React frontend for authentication, book search, personal library filtering, reading progress, reading dates, book details, and reviews implemented
 
 ## Project structure
 

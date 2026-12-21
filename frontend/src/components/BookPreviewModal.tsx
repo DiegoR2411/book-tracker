@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getCatalogBookPreview } from '../api/library'
-import type { BookPreview, OpenLibraryBook } from '../types/api'
+import { orderedStatuses, statusLabels } from '../types/api'
+import type { BookPreview, OpenLibraryBook, ReadingStatus } from '../types/api'
 import { BookCover } from './BookCover'
 
 interface BookPreviewModalProps {
@@ -9,7 +10,7 @@ interface BookPreviewModalProps {
   inLibraryEntryId: number | null
   busy: boolean
   onClose: () => void
-  onAddBook: (book: OpenLibraryBook) => Promise<void>
+  onAddBook: (book: OpenLibraryBook, status: ReadingStatus) => Promise<void>
   onOpenLibraryEntry: (entryId: number) => void
   onViewUserProfile: (username: string) => void
 }
@@ -39,6 +40,7 @@ export function BookPreviewModal({
   const [error, setError] = useState('')
   const [expandedSynopsis, setExpandedSynopsis] = useState(false)
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
+  const [selectedStatus, setSelectedStatus] = useState<ReadingStatus>('want_to_read')
 
   useEffect(() => {
     let active = true
@@ -164,14 +166,32 @@ export function BookPreviewModal({
                     ✓ En tu biblioteca · Abrir detalles
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    className="primary-button panel-submit"
-                    disabled={busy}
-                    onClick={() => onAddBook(book)}
-                  >
-                    {busy ? 'Añadiendo...' : '+ Añadir a mi biblioteca'}
-                  </button>
+                  <div className="preview-add-controls">
+                    <label className="detail-inline-field">
+                      <span>Estado inicial</span>
+                      <select
+                        value={selectedStatus}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setSelectedStatus(event.target.value as ReadingStatus)
+                        }
+                      >
+                        {orderedStatuses.map((status) => (
+                          <option key={status} value={status}>
+                            {statusLabels[status]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="primary-button panel-submit"
+                      disabled={busy}
+                      onClick={() => onAddBook(book, selectedStatus)}
+                    >
+                      {busy ? 'Añadiendo...' : '+ Añadir a mi biblioteca'}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

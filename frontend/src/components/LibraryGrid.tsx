@@ -139,8 +139,12 @@ export function LibraryGrid({
         <div className="row g-3">
           {filteredLibrary.map((entry) => {
             const totalPages = entry.book.total_pages
-            const percent =
-              totalPages && totalPages > 0
+            const isFinished = entry.status === 'finished'
+            const displayPage =
+              isFinished && totalPages ? totalPages : entry.current_page
+            const percent = isFinished
+              ? 100
+              : totalPages && totalPages > 0
                 ? Math.min(100, Math.round((entry.current_page / totalPages) * 100))
                 : null
 
@@ -187,13 +191,15 @@ export function LibraryGrid({
                     </button>
                     <p>{entry.book.author_names.join(', ') || 'Autor desconocido'}</p>
 
-                    {(totalPages || entry.current_page > 0) && (
+                    {(isFinished || totalPages || entry.current_page > 0) && (
                       <div className="progress-block">
                         <div className="progress-meta">
                           <span>
                             {totalPages
-                              ? `${entry.current_page} / ${totalPages} págs.`
-                              : `Página ${entry.current_page}`}
+                              ? `${displayPage} / ${totalPages} págs.`
+                              : isFinished
+                                ? 'Completado'
+                                : `Página ${entry.current_page}`}
                           </span>
                           {percent !== null && <span>{percent}%</span>}
                         </div>

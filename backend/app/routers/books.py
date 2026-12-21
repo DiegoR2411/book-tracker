@@ -10,6 +10,7 @@ from app.dependencies.library import get_library_service
 from app.integrations.book_enrichment import get_enriched_open_library_book
 from app.integrations.google_books import fetch_google_book_metadata
 from app.integrations.open_library import get_work_details, search_books
+from app.integrations.wikipedia import fetch_wikipedia_book_metadata
 from app.models.book import Book
 from app.models.book_author import BookAuthor
 from app.models.library import Library
@@ -61,6 +62,7 @@ def get_catalog_book_preview(
             local_book,
             fetch_work_details=get_work_details,
             fetch_fallback=fetch_google_book_metadata,
+            fetch_wikipedia=fetch_wikipedia_book_metadata,
         )
         local_book = db.scalar(
             select(Book)

@@ -10,6 +10,7 @@ import {
   updateLibraryStatus,
 } from './api/library'
 import { getRecommendations } from './api/recommendations'
+import { AddBookStatusModal } from './components/AddBookStatusModal'
 import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
 import { BookPreviewModal } from './components/BookPreviewModal'
@@ -19,6 +20,7 @@ import { ProfileModal } from './components/ProfileModal'
 import type { ProfileTarget } from './components/ProfileModal'
 import { RecommendationsSection } from './components/RecommendationsSection'
 import { SearchResults } from './components/SearchResults'
+import { statusLabels } from './types/api'
 import type {
   ApiStatus,
   AuthMode,
@@ -52,6 +54,7 @@ function App() {
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
+  const [pendingAddBook, setPendingAddBook] = useState<OpenLibraryBook | null>(null)
   const [profileTarget, setProfileTarget] = useState<ProfileTarget | null>(null)
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [recommendationsBasedOn, setRecommendationsBasedOn] = useState<string[]>([])
@@ -160,16 +163,20 @@ function App() {
     }
   }
 
-  async function addBook(book: OpenLibraryBook) {
+  async function addBook(
+    book: OpenLibraryBook,
+    status: ReadingStatus = 'want_to_read',
+  ) {
     if (!token) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      await addLibraryBook(book.open_library_id, token)
+      await addLibraryBook(book.open_library_id, token, status)
       const entries = await listLibraryEntries(token)
       setLibrary(entries)
-      setNotice(`"${book.title}" se agregó a tu biblioteca.`)
+      setPendingAddBook(null)
+      setNotice(`"${book.title}" se agregó como ${statusLabels[status].toLowerCase()}.`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo agregar el libro')
     } finally {
@@ -243,6 +250,7 @@ function App() {
     setRecommendationsError('')
     setSelectedEntryId(null)
     setPreviewBook(null)
+    setPendingAddBook(null)
     setProfileTarget(null)
     setStatusFilter('all')
     setLibraryQuery('')
@@ -417,7 +425,7 @@ function App() {
             existingOpenLibraryIds={existingOpenLibraryIds}
             busy={busy}
             onPreviewBook={(book) => setPreviewBook(book)}
-            onAddBook={addBook}
+            onAddBook={(book) => setPendingAddBook(book)}
           />
           <LibraryGrid
             library={library}
@@ -442,9 +450,18 @@ function App() {
             busy={busy}
             onRefresh={refreshRecommendations}
             onPreviewBook={(book) => setPreviewBook(book)}
-            onAddBook={addBook}
+            onAddBook={(book) => setPendingAddBook(book)}
           />
         </section>
+      )}
+
+      {pendingAddBook !== null && token && (
+        <AddBookStatusModal
+          book={pendingAddBook}
+          busy={busy}
+          onClose={() => setPendingAddBook(null)}
+          onSelectStatus={addBook}
+        />
       )}
 
       {previewBook !== null && token && (

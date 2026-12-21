@@ -22,8 +22,10 @@ from app.schemas.recommendations import (
     RecommendationsResponse,
 )
 
-MAX_SEEDS = 3
+MAX_AUTHOR_SEEDS = 2
+MAX_TOTAL_SEEDS = 4
 PER_SEED_LIMIT = 8
+MAX_BOOKS_PER_AUTHOR = 3
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class _RecommendationSeed:
     label: str
     reason: str
     source: RecommendationSource
+    exclude_authors: frozenset[str] = frozenset()
 
 
 class RecommendationService:
@@ -91,6 +94,11 @@ class RecommendationService:
                     continue
                 if candidate.title.strip().lower() in owned_titles:
                     continue
+                if seed.exclude_authors and any(
+                    author.strip().lower() in seed.exclude_authors
+                    for author in candidate.author_names
+                ):
+                    continue
                 filtered.append(
                     RecommendationItem(
                         book=candidate,
@@ -119,7 +127,8 @@ class RecommendationService:
         entries: list[Library],
         reviews: list[Review],
     ) -> list[_RecommendationSeed]:
-        seeds: list[_RecommendationSeed] = []
+        author_seeds: list[_RecommendationSeed] = []
+        discovery_seeds: list[_RecommendationSeed] = []
         seen_authors: set[str] = set()
 
         # 1. Authors from highly rated reviews (4-5 stars)
@@ -132,7 +141,7 @@ class RecommendationService:
                 if not name or key in seen_authors:
                     continue
                 seen_authors.add(key)
-                seeds.append(
+                author_seeds.append(
                     _RecommendationSeed(
                         query=f'author:"{name}"',
                         label=name,
@@ -140,56 +149,71 @@ class RecommendationService:
                         source="rated_author",
                     )
                 )
-                if len(seeds) >= MAX_SEEDS:
-                    return seeds
+                if len(author_seeds) >= MAX_AUTHOR_SEEDS:
+                    break
+            if len(author_seeds) >= MAX_AUTHOR_SEEDS:
+                break
 
-        # 2. User's favorite genre from profile
+        # 2. Authors from most recently updated finished / reading / pending books
+        if len(author_seeds) < MAX_AUTHOR_SEEDS:
+            for entry in entries:
+                if entry.status == ReadingStatus.DROPPED:
+                    continue
+                for link in entry.book.book_authors:
+                    name = link.author.name.strip()
+                    key = name.lower()
+                    if not name or key in seen_authors:
+                        continue
+                    seen_authors.add(key)
+                    author_seeds.append(
+                        _RecommendationSeed(
+                            query=f'author:"{name}"',
+                            label=name,
+                            reason=f"Más de {name}",
+                            source="library_author",
+                        )
+                    )
+                    if len(author_seeds) >= MAX_AUTHOR_SEEDS:
+                        break
+                if len(author_seeds) >= MAX_AUTHOR_SEEDS:
+                    break
+
+        seed_author_keys = frozenset(seen_authors)
+
+        # 3. "For you" discovery seeds: favorite genre + general curated discovery
         if user.favorite_genre and user.favorite_genre.strip():
             genre = user.favorite_genre.strip()
-            seeds.append(
+            discovery_seeds.append(
                 _RecommendationSeed(
                     query=f'subject:"{genre}"',
                     label=genre,
-                    reason=f"Según tu género favorito: {genre}",
+                    reason=f"Para ti · {genre}",
                     source="favorite_genre",
+                    exclude_authors=seed_author_keys,
                 )
             )
-            if len(seeds) >= MAX_SEEDS:
-                return seeds
 
-        # 3. Authors from finished or currently reading books
-        for entry in entries:
-            if entry.status not in {ReadingStatus.FINISHED, ReadingStatus.READING}:
-                continue
-            for link in entry.book.book_authors:
-                name = link.author.name.strip()
-                key = name.lower()
-                if not name or key in seen_authors:
-                    continue
-                seen_authors.add(key)
-                seeds.append(
-                    _RecommendationSeed(
-                        query=f'author:"{name}"',
-                        label=name,
-                        reason=f"Más de {name}",
-                        source="library_author",
-                    )
-                )
-                if len(seeds) >= MAX_SEEDS:
-                    return seeds
-
-        # 4. Fallback for new readers without library/profile signals
-        if not seeds:
-            seeds.append(
+        if not discovery_seeds or len(author_seeds) + len(discovery_seeds) < 2:
+            discovery_seeds.append(
                 _RecommendationSeed(
                     query="subject:fiction",
-                    label="Lecturas populares",
-                    reason="Popular para empezar tu biblioteca",
+                    label="Para ti",
+                    reason="Para ti · descubrimiento",
                     source="popular",
+                    exclude_authors=seed_author_keys,
                 )
             )
 
-        return seeds
+        # Interleave author seeds and "for you" discovery seeds so the mix is balanced
+        combined: list[_RecommendationSeed] = []
+        max_len = max(len(author_seeds), len(discovery_seeds))
+        for idx in range(max_len):
+            if idx < len(author_seeds) and len(combined) < MAX_TOTAL_SEEDS:
+                combined.append(author_seeds[idx])
+            if idx < len(discovery_seeds) and len(combined) < MAX_TOTAL_SEEDS:
+                combined.append(discovery_seeds[idx])
+
+        return combined
 
 
 def _interleave_unique(
@@ -199,6 +223,7 @@ def _interleave_unique(
     results: list[RecommendationItem] = []
     seen_ids: set[str] = set()
     seen_titles: set[str] = set()
+    author_counts: dict[str, int] = {}
     index = 0
 
     while len(results) < limit:
@@ -214,8 +239,23 @@ def _interleave_unique(
                 or title_key in seen_titles
             ):
                 continue
+
+            primary_author = (
+                item.book.author_names[0].strip().lower()
+                if item.book.author_names
+                else None
+            )
+            if (
+                primary_author is not None
+                and len(buckets) > 1
+                and author_counts.get(primary_author, 0) >= MAX_BOOKS_PER_AUTHOR
+            ):
+                continue
+
             seen_ids.add(item.book.open_library_id)
             seen_titles.add(title_key)
+            if primary_author is not None:
+                author_counts[primary_author] = author_counts.get(primary_author, 0) + 1
             results.append(item)
             if len(results) >= limit:
                 break

@@ -335,19 +335,14 @@ export function BookDetailModal({
   }
 
   const totalPages = detail?.book.total_pages ?? null
-  const percent =
-    detail && totalPages && totalPages > 0
-      ? Math.min(100, Math.round((detail.current_page / totalPages) * 100))
-      : null
-  const hasMissingMetadata = Boolean(
-    detail &&
-      (detail.book.author_names.length === 0 ||
-        !detail.book.description ||
-        detail.book.total_pages === null ||
-        detail.book.cover_url === null ||
-        detail.book.isbn === null ||
-        detail.book.publication_year === null),
-  )
+  const isFinished = detail?.status === 'finished'
+  const percent = detail
+    ? isFinished
+      ? 100
+      : totalPages && totalPages > 0
+        ? Math.min(100, Math.round((detail.current_page / totalPages) * 100))
+        : null
+    : null
 
   return (
     <div
@@ -452,17 +447,6 @@ export function BookDetailModal({
                     </select>
                   </label>
 
-                  {hasMissingMetadata && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={saving || loadingSynopsis}
-                      onClick={handleEnrichBook}
-                    >
-                      {loadingSynopsis ? 'Completando...' : '↻ Completar datos'}
-                    </button>
-                  )}
-
                   {confirmRemove ? (
                     <div className="detail-confirm-remove">
                       <span>¿Quitar de tu biblioteca?</span>
@@ -545,7 +529,9 @@ export function BookDetailModal({
                     <div className="progress-block">
                       <div className="progress-meta">
                         <span>
-                          {detail.current_page} / {totalPages} págs.
+                          {totalPages
+                            ? `${isFinished ? totalPages : detail.current_page} / ${totalPages} págs.`
+                            : 'Completado'}
                         </span>
                         <span>{percent}%</span>
                       </div>

@@ -162,24 +162,37 @@ class RecommendationServiceTests(unittest.TestCase):
 
         def fake_search(query: str, _limit: int) -> list[OpenLibraryBook]:
             queries.append(query)
+            if "Stephen King" in query:
+                return [
+                    OpenLibraryBook(
+                        open_library_id="OL99W",
+                        title="Misery",
+                        author_names=["Stephen King"],
+                    )
+                ]
             return [
                 OpenLibraryBook(
-                    open_library_id="OL99W",
-                    title="Misery",
-                    author_names=["Stephen King"],
+                    open_library_id="OL100W",
+                    title="Crime and Punishment",
+                    author_names=["Fyodor Dostoevsky"],
                 )
             ]
 
         response = self.service.get_recommendations(
             self.db,
             self.user,
-            limit=3,
+            limit=4,
             search_fn=fake_search,
         )
 
-        self.assertEqual(queries, ['author:"Stephen King"'])
+        self.assertEqual(queries, ['author:"Stephen King"', "subject:fiction"])
         self.assertEqual(response.recommendations[0].source, "rated_author")
         self.assertEqual(response.recommendations[0].book.title, "Misery")
+        self.assertEqual(response.recommendations[1].source, "popular")
+        self.assertEqual(
+            response.recommendations[1].book.title,
+            "Crime and Punishment",
+        )
 
     def test_falls_back_to_popular_when_user_only_has_dropped_books(self):
         self.user.favorite_genre = None

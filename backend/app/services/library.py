@@ -15,9 +15,14 @@ from app.exceptions.books import (
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
 )
-from app.integrations.book_enrichment import GoogleMetadataFetcher, needs_enrichment
+from app.integrations.book_enrichment import (
+    GoogleMetadataFetcher,
+    WikipediaMetadataFetcher,
+    needs_enrichment,
+)
 from app.integrations.google_books import fetch_google_book_metadata
 from app.integrations.open_library import WorkDetails, get_work_details
+from app.integrations.wikipedia import fetch_wikipedia_book_metadata
 from app.models.author import Author
 from app.models.book import Book
 from app.models.book_author import BookAuthor
@@ -105,19 +110,21 @@ class LibraryService:
         user: User,
         open_library_id: str,
         fetch_book: Callable[[str], OpenLibraryBook],
+        status: ReadingStatus = ReadingStatus.WANT_TO_READ,
     ) -> LibraryEntryResponse:
         api_id = f"openlibrary:{open_library_id}"
         book = db.scalar(select(Book).where(Book.api_id == api_id))
         if book is not None:
-            return self._add_book_entry(db, user, book)
+            return self._add_book_entry(db, user, book, status=status)
 
-        return self.add_book(db, user, fetch_book(open_library_id))
+        return self.add_book(db, user, fetch_book(open_library_id), status=status)
 
     def add_book(
         self,
         db: Session,
         user: User,
         book_data: OpenLibraryBook,
+        status: ReadingStatus = ReadingStatus.WANT_TO_READ,
     ) -> LibraryEntryResponse:
         api_id = f"openlibrary:{book_data.open_library_id}"
         book = db.scalar(select(Book).where(Book.api_id == api_id))
@@ -145,13 +152,14 @@ class LibraryService:
             else:
                 self._add_authors(db, book, book_data.author_names)
 
-        return self._add_book_entry(db, user, book)
+        return self._add_book_entry(db, user, book, status=status)
 
     def _add_book_entry(
         self,
         db: Session,
         user: User,
         book: Book,
+        status: ReadingStatus = ReadingStatus.WANT_TO_READ,
     ) -> LibraryEntryResponse:
         existing_entry = db.scalar(
             select(Library).where(
@@ -162,10 +170,22 @@ class LibraryService:
         if existing_entry is not None:
             raise BookAlreadyInLibraryError
 
+        today = datetime.now(timezone.utc).date()
+        start_date = today if status == ReadingStatus.READING else None
+        finish_date = today if status == ReadingStatus.FINISHED else None
+        current_page = (
+            book.total_pages
+            if status == ReadingStatus.FINISHED and book.total_pages is not None
+            else 0
+        )
+
         entry = Library(
             user_id=user.id,
             book_id=book.id,
-            status=ReadingStatus.WANT_TO_READ,
+            status=status,
+            current_page=current_page,
+            start_date=start_date,
+            finish_date=finish_date,
         )
         db.add(entry)
         try:
@@ -218,8 +238,8 @@ class LibraryService:
         elif request.status == ReadingStatus.FINISHED:
             if previous_status != ReadingStatus.FINISHED or entry.finish_date is None:
                 entry.finish_date = today
-                if entry.book.total_pages is not None:
-                    entry.current_page = entry.book.total_pages
+            if entry.book.total_pages is not None:
+                entry.current_page = entry.book.total_pages
         else:
             entry.finish_date = None
 
@@ -313,6 +333,7 @@ class LibraryService:
         entry_id: int,
         fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
         fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
+        fetch_wikipedia: WikipediaMetadataFetcher = fetch_wikipedia_book_metadata,
     ) -> LibraryBookDetailResponse:
         entry = self._get_entry(db, user.id, entry_id)
         if entry is None:
@@ -323,7 +344,15 @@ class LibraryService:
             entry.book,
             fetch_work_details=fetch_work_details,
             fetch_fallback=fetch_fallback,
+            fetch_wikipedia=fetch_wikipedia,
         )
+        if (
+            entry.status == ReadingStatus.FINISHED
+            and entry.book.total_pages is not None
+            and entry.current_page < entry.book.total_pages
+        ):
+            entry.current_page = entry.book.total_pages
+            db.commit()
         return self.get_entry_detail(db, user, entry_id)
 
     def enrich_catalog_book(
@@ -332,6 +361,7 @@ class LibraryService:
         book: Book,
         fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
         fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
+        fetch_wikipedia: WikipediaMetadataFetcher = fetch_wikipedia_book_metadata,
     ) -> list[str]:
         author_names = [link.author.name for link in book.book_authors]
         subjects: list[str] = []
@@ -372,6 +402,7 @@ class LibraryService:
             if fallback is not None:
                 if not author_names and fallback.author_names:
                     self._add_authors(db, book, fallback.author_names)
+                    author_names = list(fallback.author_names)
                     changed = True
                 if not book.description and fallback.description:
                     book.description = fallback.description
@@ -393,6 +424,16 @@ class LibraryService:
                     changed = True
                 if not subjects and fallback.subjects:
                     subjects = list(fallback.subjects)
+
+        if not book.description or not author_names:
+            wiki = fetch_wikipedia(book.title, author_names or None, book.language)
+            if wiki is not None:
+                if not book.description and wiki.description:
+                    book.description = wiki.description
+                    changed = True
+                if not author_names and wiki.author_names:
+                    self._add_authors(db, book, wiki.author_names)
+                    changed = True
 
         if changed:
             db.commit()

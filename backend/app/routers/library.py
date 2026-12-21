@@ -66,6 +66,7 @@ def add_book_to_library(
         current_user,
         request.open_library_id,
         lambda open_library_id: get_enriched_open_library_book(open_library_id)[0],
+        status=request.status,
     )
 
 

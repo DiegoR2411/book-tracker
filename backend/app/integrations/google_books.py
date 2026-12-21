@@ -6,6 +6,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from app.core.config import settings
+from app.integrations.wikipedia import normalize_search_title
+
 GOOGLE_BOOKS_SEARCH_URL = "https://www.googleapis.com/books/v1/volumes"
 REQUEST_TIMEOUT_SECONDS = 4
 MAX_RESPONSE_BYTES = 1_000_000
@@ -37,7 +40,7 @@ def fetch_google_book_metadata(
     if isbn and isbn.strip():
         queries.append(f"isbn:{isbn.strip()}")
 
-    cleaned_title = title.strip()
+    cleaned_title = normalize_search_title(title)
     if cleaned_title:
         if author_names:
             first_author = author_names[0].strip()
@@ -57,7 +60,10 @@ def fetch_google_book_metadata(
 
 
 def _query_volumes(query: str) -> list[dict]:
-    url = f"{GOOGLE_BOOKS_SEARCH_URL}?{urlencode({'q': query, 'maxResults': 5})}"
+    params: dict[str, object] = {"q": query, "maxResults": 5}
+    if settings.google_books_api_key:
+        params["key"] = settings.google_books_api_key
+    url = f"{GOOGLE_BOOKS_SEARCH_URL}?{urlencode(params)}"
     request = Request(url, headers={"User-Agent": USER_AGENT})
 
     try:

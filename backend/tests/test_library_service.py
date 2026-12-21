@@ -450,6 +450,37 @@ class LibraryServiceTests(unittest.TestCase):
         self.assertEqual(refreshed.book.average_rating, 4.5)
         self.assertEqual(refreshed.book.review_count, 2)
 
+    def test_add_book_with_initial_finished_or_reading_status_sets_progress_and_dates(self):
+        finished = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL900W",
+                title="Already Read",
+                total_pages=240,
+            ),
+            status=ReadingStatus.FINISHED,
+        )
+        self.assertEqual(finished.status, ReadingStatus.FINISHED)
+        self.assertEqual(finished.current_page, 240)
+        self.assertIsNone(finished.start_date)
+        self.assertIsNotNone(finished.finish_date)
+
+        reading = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL901W",
+                title="Currently Reading",
+                total_pages=300,
+            ),
+            status=ReadingStatus.READING,
+        )
+        self.assertEqual(reading.status, ReadingStatus.READING)
+        self.assertEqual(reading.current_page, 0)
+        self.assertIsNotNone(reading.start_date)
+        self.assertIsNone(reading.finish_date)
+
 
 if __name__ == "__main__":
     unittest.main()

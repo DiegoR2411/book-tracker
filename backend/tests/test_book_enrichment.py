@@ -8,12 +8,18 @@ from sqlalchemy.orm import Session
 
 import app.models
 from app.database.session import Base
+from app.enums.reading_status import ReadingStatus
 from app.integrations.book_enrichment import enrich_book
 from app.integrations.google_books import (
     GoogleBookMetadata,
     fetch_google_book_metadata,
 )
 from app.integrations.open_library import WorkDetails, get_work_details
+from app.integrations.wikipedia import (
+    WikipediaBookMetadata,
+    fetch_wikipedia_book_metadata,
+    normalize_search_title,
+)
 from app.models.book import Book
 from app.models.library import Library
 from app.models.user import User
@@ -126,6 +132,7 @@ class BookEnrichmentTests(unittest.TestCase):
                 isbn="9788420674209",
                 subjects=["Fiction"],
             ),
+            fetch_wikipedia=lambda _t, _a, _l: None,
         )
 
         self.assertEqual(enriched.author_names, ["Albert Camus"])
@@ -151,10 +158,88 @@ class BookEnrichmentTests(unittest.TestCase):
             isbn="9780000000000",
             total_pages=310,
         )
-        enrich_book(complete, subjects=["Fantasy"], fetch_fallback=fail_if_called)
+        enrich_book(
+            complete,
+            subjects=["Fantasy"],
+            fetch_fallback=fail_if_called,
+            fetch_wikipedia=fail_if_called,
+        )
         self.assertFalse(called)
 
-    def test_library_enrich_entry_persists_missing_author_and_synopsis(self):
+    @patch("app.integrations.wikipedia.urlopen")
+    def test_wikipedia_extracts_book_synopsis_and_author_while_rejecting_non_books(self, urlopen):
+        self.assertEqual(normalize_search_title("El extranjero. - 2012"), "El extranjero")
+
+        urlopen.side_effect = [
+            FakeResponse(
+                json.dumps(
+                    {
+                        "query": {
+                            "search": [
+                                {"title": "Servicio en el Extranjero"},
+                                {"title": "El extranjero"},
+                            ]
+                        }
+                    }
+                ).encode()
+            ),
+            FakeResponse(
+                json.dumps(
+                    {
+                        "type": "standard",
+                        "description": "organización austriaca",
+                        "extract": "No es un libro.",
+                    }
+                ).encode()
+            ),
+            FakeResponse(
+                json.dumps(
+                    {
+                        "type": "standard",
+                        "description": "novela de Albert Camus",
+                        "extract": "El extranjero es una novela publicada en 1942.",
+                    }
+                ).encode()
+            ),
+        ]
+
+        wiki = fetch_wikipedia_book_metadata("El extranjero. - 2012")
+        self.assertIsNotNone(wiki)
+        assert wiki is not None
+        self.assertEqual(wiki.author_names, ["Albert Camus"])
+        self.assertEqual(
+            wiki.description,
+            "El extranjero es una novela publicada en 1942.",
+        )
+
+    @patch("app.integrations.wikipedia.urlopen")
+    def test_wikipedia_matches_author_surnames_ignoring_accents(self, urlopen):
+        urlopen.side_effect = [
+            FakeResponse(
+                json.dumps(
+                    {"query": {"search": [{"title": "Los ojos de mi princesa"}]}}
+                ).encode()
+            ),
+            FakeResponse(
+                json.dumps(
+                    {
+                        "type": "standard",
+                        "description": "Novela de 2004",
+                        "extract": "Novela juvenil escrita por Carlos Cuauhtémoc Sánchez.",
+                    }
+                ).encode()
+            ),
+        ]
+
+        wiki = fetch_wikipedia_book_metadata(
+            "La fuerza de Sheccid",
+            author_names=["Carlos C. Sanchez"],
+        )
+        self.assertIsNotNone(wiki)
+        assert wiki is not None
+        self.assertIn("Carlos Cuauhtémoc Sánchez", wiki.description or "")
+
+    def test_library_enrich_entry_persists_missing_author_synopsis_and_syncs_finished_pages(self):
         engine = create_engine("sqlite://")
         Base.metadata.create_all(engine)
         try:
@@ -167,11 +252,16 @@ class BookEnrichmentTests(unittest.TestCase):
                 book = Book(
                     api_id="openlibrary:OL1230831W",
                     source="openlibrary",
-                    title="El extranjero",
+                    title="El extranjero. - 2012",
                 )
                 db.add_all([user, book])
                 db.flush()
-                entry = Library(user_id=user.id, book_id=book.id)
+                entry = Library(
+                    user_id=user.id,
+                    book_id=book.id,
+                    status=ReadingStatus.FINISHED,
+                    current_page=0,
+                )
                 db.add(entry)
                 db.commit()
 
@@ -186,9 +276,11 @@ class BookEnrichmentTests(unittest.TestCase):
                         author_names=[],
                     ),
                     fetch_fallback=lambda _t, _a, _i: GoogleBookMetadata(
+                        total_pages=144,
+                    ),
+                    fetch_wikipedia=lambda _t, _a, _l: WikipediaBookMetadata(
                         author_names=["Albert Camus"],
                         description="Historia de Meursault en Argel.",
-                        total_pages=144,
                     ),
                 )
 
@@ -198,6 +290,7 @@ class BookEnrichmentTests(unittest.TestCase):
                     "Historia de Meursault en Argel.",
                 )
                 self.assertEqual(detail.book.total_pages, 144)
+                self.assertEqual(detail.current_page, 144)
         finally:
             Base.metadata.drop_all(engine)
             engine.dispose()

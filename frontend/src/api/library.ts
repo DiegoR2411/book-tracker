@@ -47,12 +47,13 @@ export function getLibraryEntryDetail(
 export function addLibraryBook(
   openLibraryId: string,
   token: string,
+  status: ReadingStatus = 'want_to_read',
 ): Promise<LibraryEntry> {
   return apiRequest<LibraryEntry>(
     '/library',
     {
       method: 'POST',
-      body: JSON.stringify({ open_library_id: openLibraryId }),
+      body: JSON.stringify({ open_library_id: openLibraryId, status }),
     },
     token,
   )

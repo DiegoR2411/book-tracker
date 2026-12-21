@@ -224,6 +224,20 @@
 .synopsis-placeholder { margin: 0; color: var(--muted); font-size: 12px; font-style: italic; }
 
 .detail-hero-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.preview-add-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.add-status-modal { max-width: 480px; }
+.add-status-book { display: flex; gap: 14px; align-items: center; }
+.add-status-book .book-cover { flex: 0 0 56px; width: 56px; height: 82px; }
+.add-status-book-info { min-width: 0; }
+.add-status-book-info h2 { margin: 0 0 4px; font-family: var(--serif); font-size: 20px; font-weight: 500; line-height: 1.2; color: var(--ink); }
+.add-status-book-info p { margin: 0; font-size: 12px; color: var(--muted); }
+.add-status-prompt { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.status-choice-list { display: grid; gap: 8px; }
+.status-choice-button { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.status-choice-button:hover:not(:disabled) { border-color: var(--accent); background: var(--subtle); }
+.status-choice-button:disabled { opacity: .6; cursor: wait; }
+.status-choice-top { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.status-choice-hint { color: var(--muted); font-size: 11px; padding-left: 14px; }
 .detail-inline-field { display: grid; gap: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .detail-inline-field select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--input); color: var(--ink); font-size: 12px; }
 .detail-confirm-remove { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }

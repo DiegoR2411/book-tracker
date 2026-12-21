@@ -11,6 +11,7 @@ class AddLibraryBookRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     open_library_id: OpenLibraryId
+    status: ReadingStatus = ReadingStatus.WANT_TO_READ
 
 
 class LibraryEntryResponse(BaseModel):

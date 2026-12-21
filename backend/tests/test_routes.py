@@ -146,6 +146,10 @@ class RouteContractTests(unittest.TestCase):
                         "app.routers.books.fetch_google_book_metadata",
                         return_value=None,
                     ),
+                    patch(
+                        "app.routers.books.fetch_wikipedia_book_metadata",
+                        return_value=None,
+                    ),
                 ):
                     preview = get_catalog_book_preview(
                         "OL27482W",

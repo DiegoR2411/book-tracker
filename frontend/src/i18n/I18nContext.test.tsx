@@ -56,5 +56,11 @@ describe('i18n', () => {
     expect(screen.getByText('Dark mode')).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem('book-tracker-lang')).toBe('en')
+
+    await user.click(screen.getByRole('button', { name: /Switch language to Spanish/i }))
+
+    expect(screen.getByText('Modo oscuro')).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('es')
+    expect(localStorage.getItem('book-tracker-lang')).toBe('es')
   })
 })

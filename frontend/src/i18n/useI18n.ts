@@ -1,7 +1,11 @@
-import { createContext, useContext } from 'react'
-import type { ReadingStatus } from '../types/api'
+import { useContext } from 'react'
+import { I18nContext } from './context'
+import type { I18nContextValue } from './context'
 import { translations } from './translations'
 import type { Language, TranslationKey } from './translations'
+
+export { I18nContext }
+export type { I18nContextValue }
 
 export function interpolate(
   template: string,
@@ -21,16 +25,7 @@ export function translate(
   return interpolate(translations[language][key], vars)
 }
 
-export interface I18nContextValue {
-  language: Language
-  locale: string
-  setLanguage: (language: Language) => void
-  toggleLanguage: () => void
-  t: (key: TranslationKey, vars?: Record<string, string | number>) => string
-  getStatusLabel: (status: ReadingStatus) => string
-}
-
-const defaultValue: I18nContextValue = {
+const fallbackValue: I18nContextValue = {
   language: 'es',
   locale: 'es-ES',
   setLanguage: () => {},
@@ -39,8 +34,6 @@ const defaultValue: I18nContextValue = {
   getStatusLabel: (status) => translate('es', `status.${status}`),
 }
 
-export const I18nContext = createContext<I18nContextValue>(defaultValue)
-
 export function useI18n(): I18nContextValue {
-  return useContext(I18nContext)
+  return useContext(I18nContext) ?? fallbackValue
 }

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.session import Base
 
 if TYPE_CHECKING:
+    from app.models.auth_token import PasswordResetToken, RefreshToken
     from app.models.library import Library
     from app.models.reading_note import ReadingNote
     from app.models.review import Review
@@ -99,6 +100,16 @@ class User(Base):
     )
     reading_notes: Mapped[list["ReadingNote"]] = relationship(
         "ReadingNote",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        "RefreshToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        "PasswordResetToken",
         back_populates="user",
         cascade="all, delete-orphan",
     )

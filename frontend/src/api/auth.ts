@@ -1,4 +1,5 @@
 import type {
+  ForgotPasswordResponse,
   PublicUserProfile,
   TokenResponse,
   User,
@@ -23,6 +24,30 @@ export function loginUser(payload: {
   password: string
 }): Promise<TokenResponse> {
   return apiRequest<TokenResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function logoutSession(refreshToken: string): Promise<void> {
+  return apiRequest<void>('/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+}
+
+export function requestPasswordReset(email: string): Promise<ForgotPasswordResponse> {
+  return apiRequest<ForgotPasswordResponse>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function confirmPasswordReset(payload: {
+  token: string
+  new_password: string
+}): Promise<void> {
+  return apiRequest<void>('/auth/reset-password', {
     method: 'POST',
     body: JSON.stringify(payload),
   })

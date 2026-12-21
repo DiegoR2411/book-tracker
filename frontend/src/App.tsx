@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getCurrentUser, loginUser, registerUser } from './api/auth'
-import { checkApiHealth } from './api/client'
+import { getCurrentUser, loginUser, logoutSession, registerUser } from './api/auth'
+import {
+  ACCESS_TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
+  checkApiHealth,
+  setSessionHandlers,
+} from './api/client'
 import { getCommunityOverview } from './api/community'
 import {
   addLibraryBook,
@@ -62,15 +67,25 @@ const GENRE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'biography', labelKey: 'genre.biography' },
 ]
 
+function readResetTokenFromUrl(): string {
+  const params = new URLSearchParams(window.location.search)
+  return params.get('reset_token')?.trim() ?? ''
+}
+
 function App() {
   const { locale, t, getStatusLabel } = useI18n()
-  const [token, setToken] = useState(() => localStorage.getItem('book-tracker-token'))
+  const [initialResetToken] = useState(() => readResetTokenFromUrl())
+  const [token, setToken] = useState(() =>
+    localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY),
+  )
   const [theme, setTheme] = useState<Theme>(() =>
     localStorage.getItem('book-tracker-theme') === 'dark' ? 'dark' : 'light',
   )
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
   const [user, setUser] = useState<UserProfile | null>(null)
-  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    readResetTokenFromUrl() ? 'reset' : 'login',
+  )
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -121,6 +136,19 @@ function App() {
       })
 
     return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    setSessionHandlers({
+      onRefreshed: (nextAccessToken) => setToken(nextAccessToken),
+      onExpired: () => {
+        setUser(null)
+        setLibrary([])
+        setShelves([])
+        setToken(null)
+      },
+    })
+    return () => setSessionHandlers({})
   }, [])
 
   useEffect(() => {
@@ -193,7 +221,10 @@ function App() {
         await registerUser({ username, email, password })
       }
       const session = await loginUser({ email, password })
-      localStorage.setItem('book-tracker-token', session.access_token)
+      localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, session.access_token)
+      if (session.refresh_token) {
+        localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, session.refresh_token)
+      }
       setRecommendationsLoading(true)
       setCommunityLoading(true)
       setToken(session.access_token)
@@ -419,7 +450,12 @@ function App() {
   }
 
   function signOut() {
-    localStorage.removeItem('book-tracker-token')
+    const storedRefresh = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)
+    if (storedRefresh) {
+      void logoutSession(storedRefresh).catch(() => undefined)
+    }
+    localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
     setUser(null)
     setLibrary([])
     setShelves([])
@@ -611,12 +647,20 @@ function App() {
           username={username}
           email={email}
           password={password}
+          initialResetToken={initialResetToken}
           busy={busy}
           onAuthModeChange={setAuthMode}
           onUsernameChange={setUsername}
           onEmailChange={setEmail}
           onPasswordChange={setPassword}
           onSubmit={handleAuth}
+          onResetComplete={(message) => {
+            setError('')
+            setNotice(message)
+            if (window.location.search.includes('reset_token=')) {
+              window.history.replaceState({}, '', window.location.pathname)
+            }
+          }}
         />
       ) : activePage === 'community' ? (
         <section className="community-page">

@@ -1,4 +1,4 @@
-export type AuthMode = 'login' | 'register'
+export type AuthMode = 'login' | 'register' | 'forgot' | 'reset'
 export type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' | 'on_hold'
 export type StatusFilter = 'all' | ReadingStatus | 'rereads'
 export type LibrarySort = 'recent' | 'title' | 'author' | 'progress' | 'rating' | 'year'
@@ -102,7 +102,13 @@ export interface PublicUserProfile {
 
 export interface TokenResponse {
   access_token: string
+  refresh_token?: string
   token_type: string
+}
+
+export interface ForgotPasswordResponse {
+  message: string
+  dev_reset_token?: string | null
 }
 
 export interface OpenLibraryBook {

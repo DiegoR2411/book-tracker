@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, checkApiHealth } from './client'
+import {
+  ACCESS_TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
+  apiRequest,
+  checkApiHealth,
+  setSessionHandlers,
+} from './client'
 
 describe('api client', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    localStorage.clear()
+    setSessionHandlers({})
   })
 
   it('sends Authorization and JSON Content-Type headers and parses JSON response', async () => {
@@ -70,5 +78,48 @@ describe('api client', () => {
     )
 
     await expect(checkApiHealth()).resolves.toBe(true)
+  })
+
+  it('transparently refreshes an expired access token on 401 and retries the request', async () => {
+    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'expired-jwt')
+    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'valid-refresh-token-123456')
+    const onRefreshed = vi.fn()
+    setSessionHandlers({ onRefreshed })
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: 'Token expired' }), { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'fresh-jwt',
+            refresh_token: 'rotated-refresh-token-7890',
+            token_type: 'bearer',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 1, username: 'diego' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    const result = await apiRequest<{ id: number; username: string }>(
+      '/users/me',
+      {},
+      'expired-jwt',
+    )
+
+    expect(result).toEqual({ id: 1, username: 'diego' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(onRefreshed).toHaveBeenCalledWith('fresh-jwt')
+    expect(localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)).toBe('fresh-jwt')
+    expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe(
+      'rotated-refresh-token-7890',
+    )
   })
 })

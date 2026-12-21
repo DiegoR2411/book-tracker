@@ -376,6 +376,134 @@ class AuthAndUserServiceTests(unittest.TestCase):
         )
         self.assertEqual(token.token_type, "bearer")
 
+    def test_refresh_token_rotation_reuse_detection_and_logout_revocation(self):
+        from app.exceptions.auth import InvalidRefreshTokenError
+        from app.schemas.auth import RefreshTokenRequest
+
+        self.user_service.create_user(
+            self.db,
+            UserCreate(
+                username="reader",
+                email="reader@example.com",
+                password="password123",
+            ),
+        )
+        session_one = self.auth_service.login(
+            self.db,
+            LoginRequest(email="reader@example.com", password="password123"),
+        )
+        self.assertTrue(len(session_one.refresh_token) >= 32)
+
+        # Rotating refresh token issues a new pair and revokes the old one
+        session_two = self.auth_service.refresh(
+            self.db,
+            RefreshTokenRequest(refresh_token=session_one.refresh_token),
+        )
+        self.assertNotEqual(session_two.refresh_token, session_one.refresh_token)
+
+        # Replaying the revoked token raises 401 AND revokes session_two too
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.auth_service.refresh(
+                self.db,
+                RefreshTokenRequest(refresh_token=session_one.refresh_token),
+            )
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.auth_service.refresh(
+                self.db,
+                RefreshTokenRequest(refresh_token=session_two.refresh_token),
+            )
+
+        # Logout revokes a fresh refresh token cleanly
+        session_three = self.auth_service.login(
+            self.db,
+            LoginRequest(email="reader@example.com", password="password123"),
+        )
+        self.auth_service.logout(
+            self.db,
+            RefreshTokenRequest(refresh_token=session_three.refresh_token),
+        )
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.auth_service.refresh(
+                self.db,
+                RefreshTokenRequest(refresh_token=session_three.refresh_token),
+            )
+
+    def test_password_reset_flow_prevents_enumeration_is_single_use_and_revokes_sessions(self):
+        from app.exceptions.auth import InvalidRefreshTokenError, InvalidResetTokenError
+        from app.schemas.auth import (
+            ForgotPasswordRequest,
+            RefreshTokenRequest,
+            ResetPasswordRequest,
+        )
+
+        self.user_service.create_user(
+            self.db,
+            UserCreate(
+                username="reader",
+                email="reader@example.com",
+                password="old-password-123",
+            ),
+        )
+        active_session = self.auth_service.login(
+            self.db,
+            LoginRequest(email="reader@example.com", password="old-password-123"),
+        )
+
+        sent_emails: list[tuple[str, str]] = []
+
+        # Unknown email returns generic response without sending email
+        unknown_resp = self.auth_service.request_password_reset(
+            self.db,
+            ForgotPasswordRequest(email="nobody@example.com"),
+            email_sender=lambda email, raw: sent_emails.append((email, raw)),
+        )
+        self.assertIsNone(unknown_resp.dev_reset_token)
+        self.assertEqual(sent_emails, [])
+
+        # Known email triggers email sender with single-use reset token
+        known_resp = self.auth_service.request_password_reset(
+            self.db,
+            ForgotPasswordRequest(email="reader@example.com"),
+            email_sender=lambda email, raw: sent_emails.append((email, raw)),
+        )
+        self.assertEqual(known_resp.message, unknown_resp.message)
+        self.assertEqual(len(sent_emails), 1)
+        sent_email, raw_reset_token = sent_emails[0]
+        self.assertEqual(sent_email, "reader@example.com")
+
+        # Complete password reset
+        self.auth_service.reset_password(
+            self.db,
+            ResetPasswordRequest(
+                token=raw_reset_token,
+                new_password="brand-new-password-999",
+            ),
+        )
+
+        # Token cannot be reused
+        with self.assertRaises(InvalidResetTokenError):
+            self.auth_service.reset_password(
+                self.db,
+                ResetPasswordRequest(
+                    token=raw_reset_token,
+                    new_password="another-password-999",
+                ),
+            )
+
+        # Prior refresh tokens were revoked on password reset
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.auth_service.refresh(
+                self.db,
+                RefreshTokenRequest(refresh_token=active_session.refresh_token),
+            )
+
+        # New password works for login
+        new_session = self.auth_service.login(
+            self.db,
+            LoginRequest(email="reader@example.com", password="brand-new-password-999"),
+        )
+        self.assertEqual(new_session.token_type, "bearer")
+
 
 if __name__ == "__main__":
     unittest.main()

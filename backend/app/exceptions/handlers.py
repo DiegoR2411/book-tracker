@@ -1,7 +1,11 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.exceptions.auth import InvalidCredentialsError
+from app.exceptions.auth import (
+    InvalidCredentialsError,
+    InvalidRefreshTokenError,
+    InvalidResetTokenError,
+)
 from app.exceptions.books import (
     BookAlreadyInLibraryError,
     BookCatalogTimeoutError,
@@ -66,6 +70,26 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
             content={"detail": "Invalid email or password"},
+        )
+
+    @app.exception_handler(InvalidRefreshTokenError)
+    async def invalid_refresh_token_handler(
+        request: Request,
+        exc: InvalidRefreshTokenError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": "Invalid or expired refresh token"},
+        )
+
+    @app.exception_handler(InvalidResetTokenError)
+    async def invalid_reset_token_handler(
+        request: Request,
+        exc: InvalidResetTokenError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": "Invalid or expired password reset token"},
         )
 
     @app.exception_handler(BookCatalogTimeoutError)

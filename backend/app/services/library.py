@@ -34,6 +34,7 @@ from app.models.book import Book
 from app.models.book_author import BookAuthor
 from app.models.library import Library
 from app.models.review import Review
+from app.models.shelf import LibraryShelf
 from app.models.user import User
 from app.schemas.books import BookResponse, OpenLibraryBook
 from app.schemas.library import (
@@ -43,6 +44,7 @@ from app.schemas.library import (
     UpdateReadingStatusRequest,
 )
 from app.schemas.reviews import ReviewResponse
+from app.schemas.shelves import ReadingNoteResponse, ShelfTagResponse
 
 
 class LibraryService:
@@ -52,6 +54,7 @@ class LibraryService:
         user: User,
         status: ReadingStatus | None = None,
         re_read: bool | None = None,
+        shelf_id: int | None = None,
         limit: int | None = None,
         offset: int = 0,
     ) -> list[LibraryEntryResponse]:
@@ -67,6 +70,11 @@ class LibraryService:
             statement = statement.where(Library.re_read_count > 0)
         elif re_read is False:
             statement = statement.where(Library.re_read_count == 0)
+        if shelf_id is not None:
+            statement = statement.join(
+                LibraryShelf,
+                LibraryShelf.library_id == Library.id,
+            ).where(LibraryShelf.shelf_id == shelf_id)
         if offset > 0:
             statement = statement.offset(offset)
         if limit is not None:
@@ -83,6 +91,7 @@ class LibraryService:
             select(Library)
             .options(
                 *_entry_load_options(),
+                selectinload(Library.notes),
                 joinedload(Library.book)
                 .selectinload(Book.reviews)
                 .joinedload(Review.user),
@@ -110,6 +119,22 @@ class LibraryService:
                 for review in sorted(
                     entry.book.reviews,
                     key=lambda review: (review.created_at, review.id),
+                    reverse=True,
+                )
+            ],
+            notes=[
+                ReadingNoteResponse(
+                    id=note.id,
+                    library_id=note.library_id,
+                    content=note.content,
+                    page_number=note.page_number,
+                    is_quote=note.is_quote,
+                    created_at=note.created_at,
+                    updated_at=note.updated_at,
+                )
+                for note in sorted(
+                    entry.notes,
+                    key=lambda note: (note.created_at, note.id),
                     reverse=True,
                 )
             ],
@@ -567,6 +592,7 @@ def _entry_load_options():
         .selectinload(Book.book_authors)
         .joinedload(BookAuthor.author),
         joinedload(Library.book).selectinload(Book.reviews),
+        selectinload(Library.shelf_links).joinedload(LibraryShelf.shelf),
     )
 
 
@@ -582,6 +608,18 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
         ),
         None,
     )
+    shelves = sorted(
+        (
+            ShelfTagResponse(
+                id=link.shelf.id,
+                name=link.shelf.name,
+                color=link.shelf.color,
+            )
+            for link in entry.shelf_links
+            if link.shelf is not None
+        ),
+        key=lambda item: (item.name.lower(), item.id),
+    )
     return LibraryEntryResponse(
         id=entry.id,
         status=entry.status,
@@ -591,6 +629,7 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
         start_date=entry.start_date,
         finish_date=entry.finish_date,
         user_rating=user_rating,
+        shelves=shelves,
         book=BookResponse(
             id=book.id,
             open_library_id=(

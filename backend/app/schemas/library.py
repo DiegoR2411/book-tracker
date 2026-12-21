@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.enums.reading_status import ReadingStatus
 from app.schemas.books import BookResponse, OpenLibraryId
 from app.schemas.reviews import ReviewResponse
+from app.schemas.shelves import ReadingNoteResponse, ShelfTagResponse
 
 
 class AddLibraryBookRequest(BaseModel):
@@ -24,11 +25,13 @@ class LibraryEntryResponse(BaseModel):
     start_date: date | None
     finish_date: date | None
     user_rating: int | None = None
+    shelves: list[ShelfTagResponse] = Field(default_factory=list)
     book: BookResponse
 
 
 class LibraryBookDetailResponse(LibraryEntryResponse):
     reviews: list[ReviewResponse]
+    notes: list[ReadingNoteResponse] = Field(default_factory=list)
 
 
 class UpdateReadingStatusRequest(BaseModel):

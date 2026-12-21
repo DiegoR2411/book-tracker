@@ -136,6 +136,33 @@ export interface BookResponse {
   review_count: number
 }
 
+export interface ShelfTag {
+  id: number
+  name: string
+  color: string
+}
+
+export interface Shelf extends ShelfTag {
+  book_count: number
+  created_at: string
+}
+
+export interface ReadingNote {
+  id: number
+  library_id: number
+  content: string
+  page_number: number | null
+  is_quote: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ReadingNotePayload {
+  content: string
+  page_number: number | null
+  is_quote: boolean
+}
+
 export interface LibraryEntry {
   id: number
   status: ReadingStatus
@@ -145,6 +172,7 @@ export interface LibraryEntry {
   start_date: string | null
   finish_date: string | null
   user_rating: number | null
+  shelves?: ShelfTag[]
   book: BookResponse
 }
 
@@ -168,6 +196,7 @@ export interface ReviewPayload {
 
 export interface LibraryBookDetail extends LibraryEntry {
   reviews: Review[]
+  notes?: ReadingNote[]
 }
 
 export interface BookPreview {

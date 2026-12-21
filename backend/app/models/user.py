@@ -8,7 +8,9 @@ from app.database.session import Base
 
 if TYPE_CHECKING:
     from app.models.library import Library
+    from app.models.reading_note import ReadingNote
     from app.models.review import Review
+    from app.models.shelf import Shelf
 
 
 class User(Base):
@@ -87,6 +89,16 @@ class User(Base):
         back_populates="user"
     )
     reviews: Mapped[list["Review"]] = relationship(
-    "Review",
-    back_populates="user"
-)
+        "Review",
+        back_populates="user"
+    )
+    shelves: Mapped[list["Shelf"]] = relationship(
+        "Shelf",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    reading_notes: Mapped[list["ReadingNote"]] = relationship(
+        "ReadingNote",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )

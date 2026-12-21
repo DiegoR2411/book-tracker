@@ -38,7 +38,16 @@ class RouteContractTests(unittest.TestCase):
             ("PATCH", "/library/{entry_id}/dates"),
             ("POST", "/library/{entry_id}/reread"),
             ("POST", "/library/{entry_id}/enrich"),
+            ("PUT", "/library/{entry_id}/shelves"),
+            ("GET", "/library/{entry_id}/notes"),
+            ("POST", "/library/{entry_id}/notes"),
+            ("PATCH", "/library/{entry_id}/notes/{note_id}"),
+            ("DELETE", "/library/{entry_id}/notes/{note_id}"),
             ("DELETE", "/library/{entry_id}"),
+            ("GET", "/shelves"),
+            ("POST", "/shelves"),
+            ("PATCH", "/shelves/{shelf_id}"),
+            ("DELETE", "/shelves/{shelf_id}"),
             ("GET", "/recommendations"),
             ("GET", "/books/{book_id}/reviews"),
             ("POST", "/books/{book_id}/reviews"),
@@ -59,7 +68,9 @@ class RouteContractTests(unittest.TestCase):
         library_params = {
             param["name"] for param in openapi_paths["/library"]["get"].get("parameters", [])
         }
-        self.assertTrue({"status", "re_read", "limit", "offset"}.issubset(library_params))
+        self.assertTrue(
+            {"status", "re_read", "shelf_id", "limit", "offset"}.issubset(library_params)
+        )
 
         review_params = {
             param["name"]

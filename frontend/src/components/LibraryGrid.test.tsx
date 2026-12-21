@@ -184,4 +184,64 @@ describe('LibraryGrid', () => {
     expect(screen.getByText('Book Number 15')).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: /Paginación/i })).not.toBeInTheDocument()
   })
+
+  it('supports filtering by custom shelves and creating or deleting shelves', async () => {
+    localStorage.removeItem('book-tracker-view-mode')
+    const user = userEvent.setup()
+    const onSelectShelf = vi.fn()
+    const onCreateShelf = vi.fn().mockResolvedValue(undefined)
+    const onDeleteShelf = vi.fn().mockResolvedValue(undefined)
+
+    const shelf = {
+      id: 10,
+      name: 'Favoritos',
+      color: '#56428c',
+      book_count: 1,
+      created_at: '2026-12-21T10:00:00Z',
+    }
+    const taggedEntry: LibraryEntry = {
+      ...finishedEntry,
+      shelves: [{ id: 10, name: 'Favoritos', color: '#56428c' }],
+    }
+
+    render(
+      <LibraryGrid
+        library={[taggedEntry, readingEntry]}
+        filteredLibrary={[taggedEntry, readingEntry]}
+        statusFilter="all"
+        libraryQuery=""
+        sortBy="recent"
+        counts={{ want_to_read: 0, reading: 1, finished: 1, on_hold: 0, dropped: 0 }}
+        rereadCount={1}
+        shelves={[shelf]}
+        selectedShelfId={null}
+        onSelectShelf={onSelectShelf}
+        onCreateShelf={onCreateShelf}
+        onDeleteShelf={onDeleteShelf}
+        onStatusFilterChange={vi.fn()}
+        onLibraryQueryChange={vi.fn()}
+        onSortByChange={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        onQuickProgress={vi.fn().mockResolvedValue(undefined)}
+        onStartReread={vi.fn().mockResolvedValue(undefined)}
+        onExportCsv={vi.fn()}
+        onSelectEntry={vi.fn()}
+        onRemoveEntry={vi.fn().mockResolvedValue(undefined)}
+      />,
+    )
+
+    // Filter by shelf
+    await user.click(screen.getByRole('button', { name: /Favoritos 1/i }))
+    expect(onSelectShelf).toHaveBeenCalledWith(10)
+
+    // Create a new shelf
+    await user.click(screen.getByRole('button', { name: '+ Nueva estantería' }))
+    await user.type(screen.getByLabelText(/Nombre de la nueva estantería/i), '2026')
+    await user.click(screen.getByRole('button', { name: 'Crear' }))
+    expect(onCreateShelf).toHaveBeenCalledWith('2026', '#2c528c')
+
+    // Delete shelf
+    await user.click(screen.getByRole('button', { name: 'Eliminar estantería Favoritos' }))
+    expect(onDeleteShelf).toHaveBeenCalledWith(shelf)
+  })
 })

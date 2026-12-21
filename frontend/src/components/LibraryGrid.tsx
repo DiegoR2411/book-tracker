@@ -7,6 +7,7 @@ import type {
   LibrarySort,
   LibraryViewMode,
   ReadingStatus,
+  Shelf,
   StatusFilter,
 } from '../types/api'
 import { BookCover } from './BookCover'
@@ -14,6 +15,14 @@ import { BookCover } from './BookCover'
 const VIEW_MODE_STORAGE_KEY = 'book-tracker-view-mode'
 const GRID_PAGE_SIZE = 12
 const COMPACT_PAGE_SIZE = 20
+const SHELF_COLORS = [
+  '#2c528c',
+  '#1f6b3e',
+  '#56428c',
+  '#9c4a2d',
+  '#187070',
+  '#a66a12',
+]
 
 type PageItem = number | 'ellipsis-left' | 'ellipsis-right'
 
@@ -44,6 +53,11 @@ interface LibraryGridProps {
   sortBy: LibrarySort
   counts: Record<ReadingStatus, number>
   rereadCount: number
+  shelves?: Shelf[]
+  selectedShelfId?: number | null
+  onSelectShelf?: (shelfId: number | null) => void
+  onCreateShelf?: (name: string, color: string) => Promise<void>
+  onDeleteShelf?: (shelf: Shelf) => Promise<void>
   onStatusFilterChange: (filter: StatusFilter) => void
   onLibraryQueryChange: (value: string) => void
   onSortByChange: (sort: LibrarySort) => void
@@ -63,6 +77,11 @@ export function LibraryGrid({
   sortBy,
   counts,
   rereadCount,
+  shelves = [],
+  selectedShelfId = null,
+  onSelectShelf,
+  onCreateShelf,
+  onDeleteShelf,
   onStatusFilterChange,
   onLibraryQueryChange,
   onSortByChange,
@@ -84,6 +103,11 @@ export function LibraryGrid({
   const [rereadingId, setRereadingId] = useState<number | null>(null)
   const [quickPages, setQuickPages] = useState<Record<number, string>>({})
   const [savingPageId, setSavingPageId] = useState<number | null>(null)
+  const [creatingShelf, setCreatingShelf] = useState(false)
+  const [newShelfName, setNewShelfName] = useState('')
+  const [newShelfColor, setNewShelfColor] = useState(SHELF_COLORS[0])
+  const [savingShelf, setSavingShelf] = useState(false)
+  const [deletingShelfId, setDeletingShelfId] = useState<number | null>(null)
 
   const pageSize = viewMode === 'compact' ? COMPACT_PAGE_SIZE : GRID_PAGE_SIZE
   const totalPagesCount = Math.max(1, Math.ceil(filteredLibrary.length / pageSize))
@@ -124,6 +148,41 @@ export function LibraryGrid({
   function handleSortChange(sort: LibrarySort) {
     setPage(1)
     onSortByChange(sort)
+  }
+
+  function handleShelfFilterSelect(shelfId: number | null) {
+    setPage(1)
+    onSelectShelf?.(shelfId)
+  }
+
+  async function handleCreateShelfSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const cleaned = newShelfName.trim()
+    if (!cleaned || !onCreateShelf) return
+    setSavingShelf(true)
+    try {
+      await onCreateShelf(cleaned, newShelfColor)
+      setNewShelfName('')
+      setCreatingShelf(false)
+    } finally {
+      setSavingShelf(false)
+    }
+  }
+
+  async function handleDeleteShelfClick(shelf: Shelf) {
+    if (!onDeleteShelf) return
+    setDeletingShelfId(shelf.id)
+    try {
+      await onDeleteShelf(shelf)
+    } finally {
+      setDeletingShelfId(null)
+    }
+  }
+
+  function getShelfBookCount(shelf: Shelf): number {
+    return library.filter((entry) =>
+      (entry.shelves ?? []).some((tag) => tag.id === shelf.id),
+    ).length
   }
 
   async function handleConfirmRemove(entry: LibraryEntry) {
@@ -348,6 +407,108 @@ export function LibraryGrid({
         </div>
       )}
 
+      {library.length > 0 && (shelves.length > 0 || onCreateShelf) && (
+        <div className="shelves-bar">
+          <div className="shelves-bar-row">
+            <span className="shelves-bar-label">{t('shelves.label')}</span>
+            {shelves.length > 0 && (
+              <button
+                type="button"
+                className={`shelf-pill ${selectedShelfId === null ? 'active' : ''}`}
+                onClick={() => handleShelfFilterSelect(null)}
+              >
+                {t('shelves.all')}
+              </button>
+            )}
+            {shelves.map((shelf) => {
+              const isSelected = selectedShelfId === shelf.id
+              return (
+                <div
+                  key={shelf.id}
+                  className={`shelf-pill-group ${isSelected ? 'active' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className={`shelf-pill ${isSelected ? 'active' : ''}`}
+                    onClick={() =>
+                      handleShelfFilterSelect(isSelected ? null : shelf.id)
+                    }
+                  >
+                    <i
+                      className="shelf-dot"
+                      style={{ backgroundColor: shelf.color }}
+                      aria-hidden="true"
+                    />
+                    <span>{shelf.name}</span>{' '}
+                    <span className="shelf-pill-count">
+                      {getShelfBookCount(shelf)}
+                    </span>
+                  </button>
+                  {onDeleteShelf && (
+                    <button
+                      type="button"
+                      className="shelf-delete-button"
+                      disabled={deletingShelfId === shelf.id}
+                      aria-label={t('shelves.deleteAria', { name: shelf.name })}
+                      onClick={() => handleDeleteShelfClick(shelf)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+            {onCreateShelf && (
+              <button
+                type="button"
+                className="shelf-new-trigger"
+                onClick={() => setCreatingShelf((current) => !current)}
+              >
+                {creatingShelf ? t('common.cancel') : t('shelves.newButton')}
+              </button>
+            )}
+          </div>
+
+          {creatingShelf && onCreateShelf && (
+            <form className="shelf-creator-form" onSubmit={handleCreateShelfSubmit}>
+              <input
+                type="text"
+                maxLength={50}
+                value={newShelfName}
+                onChange={(event) => setNewShelfName(event.target.value)}
+                placeholder={t('shelves.namePlaceholder')}
+                aria-label={t('shelves.nameAria')}
+                required
+              />
+              <div
+                className="color-swatch-row"
+                role="group"
+                aria-label={t('shelves.colorAria')}
+              >
+                {SHELF_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`color-swatch ${newShelfColor === color ? 'active' : ''}`}
+                    style={{ backgroundColor: color }}
+                    aria-label={color}
+                    aria-pressed={newShelfColor === color}
+                    onClick={() => setNewShelfColor(color)}
+                  />
+                ))}
+              </div>
+              <button
+                type="submit"
+                className="primary-button shelf-create-submit"
+                disabled={savingShelf || !newShelfName.trim()}
+              >
+                {savingShelf ? t('common.saving') : t('shelves.create')}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
       {library.length === 0 ? (
         <div className="empty-library">
           <div className="empty-icon">✳</div>
@@ -363,6 +524,7 @@ export function LibraryGrid({
             className="text-button empty-reset-button"
             onClick={() => {
               handleFilterSelect('all')
+              handleShelfFilterSelect(null)
               handleQueryChange('')
             }}
           >
@@ -429,6 +591,25 @@ export function LibraryGrid({
                     {entry.book.author_names.join(', ') || t('common.unknownAuthor')}
                     {entry.book.publication_year ? ` · ${entry.book.publication_year}` : ''}
                   </p>
+
+                  {(entry.shelves ?? []).length > 0 && (
+                    <div className="book-shelf-tags">
+                      {(entry.shelves ?? []).map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="book-shelf-tag"
+                          style={{ borderColor: tag.color }}
+                        >
+                          <i
+                            className="shelf-dot"
+                            style={{ backgroundColor: tag.color }}
+                            aria-hidden="true"
+                          />
+                          {tag.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {totalPages === null && (
                     <button
@@ -576,6 +757,25 @@ export function LibraryGrid({
                       <h4>{entry.book.title}</h4>
                     </button>
                     <p>{entry.book.author_names.join(', ') || t('common.unknownAuthor')}</p>
+
+                    {(entry.shelves ?? []).length > 0 && (
+                      <div className="book-shelf-tags">
+                        {(entry.shelves ?? []).map((tag) => (
+                          <span
+                            key={tag.id}
+                            className="book-shelf-tag"
+                            style={{ borderColor: tag.color }}
+                          >
+                            <i
+                              className="shelf-dot"
+                              style={{ backgroundColor: tag.color }}
+                              aria-hidden="true"
+                            />
+                            {tag.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {(isFinished || totalPages || entry.current_page > 0) && (
                       <div className="progress-block">

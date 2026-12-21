@@ -14,13 +14,21 @@ import {
   deleteBookReview,
   updateBookReview,
 } from '../api/reviews'
+import {
+  createReadingNote,
+  deleteReadingNote,
+  setEntryShelves,
+  updateReadingNote,
+} from '../api/shelves'
 import { useI18n } from '../i18n/useI18n'
 import { orderedStatuses } from '../types/api'
 import type {
   LibraryBookDetail,
   LibraryEntry,
+  ReadingNote,
   ReadingStatus,
   Review,
+  Shelf,
   User,
 } from '../types/api'
 import { BookCover } from './BookCover'
@@ -29,6 +37,8 @@ interface BookDetailModalProps {
   entryId: number
   token: string
   currentUser: User | null
+  shelves?: Shelf[]
+  onCreateShelf?: (name: string, color: string) => Promise<Shelf | null>
   onClose: () => void
   onEntryUpdated: (entry: LibraryEntry) => void
   onEntryRemoved: (entryId: number, title: string) => void
@@ -53,6 +63,8 @@ export function BookDetailModal({
   entryId,
   token,
   currentUser,
+  shelves = [],
+  onCreateShelf,
   onClose,
   onEntryUpdated,
   onEntryRemoved,
@@ -78,6 +90,11 @@ export function BookDetailModal({
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [expandedSynopsis, setExpandedSynopsis] = useState(false)
   const [loadingSynopsis, setLoadingSynopsis] = useState(false)
+  const [quickShelfName, setQuickShelfName] = useState('')
+  const [noteContent, setNoteContent] = useState('')
+  const [notePage, setNotePage] = useState('')
+  const [noteIsQuote, setNoteIsQuote] = useState(false)
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null)
 
   const todayUtc = getTodayUtcDate()
 
@@ -381,6 +398,144 @@ export function BookDetailModal({
     }
   }
 
+  async function handleToggleShelf(shelfId: number) {
+    if (!detail) return
+    const currentIds = (detail.shelves ?? []).map((tag) => tag.id)
+    const nextIds = currentIds.includes(shelfId)
+      ? currentIds.filter((id) => id !== shelfId)
+      : [...currentIds, shelfId]
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await setEntryShelves(detail.id, nextIds, token)
+      setDetail((current) => (current ? { ...current, ...updated } : current))
+      onEntryUpdated(updated)
+      setNotice(t('shelves.updated'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('shelves.updateError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleQuickCreateShelf(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!detail || !onCreateShelf) return
+    const cleaned = quickShelfName.trim()
+    if (!cleaned) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const created = await onCreateShelf(cleaned, '#2c528c')
+      if (created) {
+        const nextIds = [...(detail.shelves ?? []).map((tag) => tag.id), created.id]
+        const updated = await setEntryShelves(detail.id, nextIds, token)
+        setDetail((current) => (current ? { ...current, ...updated } : current))
+        onEntryUpdated(updated)
+        setQuickShelfName('')
+        setNotice(t('shelves.updated'))
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('shelves.createError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function startEditNote(note: ReadingNote) {
+    setEditingNoteId(note.id)
+    setNoteContent(note.content)
+    setNotePage(note.page_number !== null ? String(note.page_number) : '')
+    setNoteIsQuote(note.is_quote)
+  }
+
+  function resetNoteForm() {
+    setEditingNoteId(null)
+    setNoteContent('')
+    setNotePage('')
+    setNoteIsQuote(false)
+  }
+
+  async function handleSaveNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!detail) return
+    const cleaned = noteContent.trim()
+    if (!cleaned) return
+    const parsedPage = notePage.trim() ? Number.parseInt(notePage, 10) : null
+    if (parsedPage !== null && (Number.isNaN(parsedPage) || parsedPage < 0)) {
+      setError(t('detail.invalidCurrentPage'))
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const payload = {
+        content: cleaned,
+        page_number: parsedPage,
+        is_quote: noteIsQuote,
+      }
+      if (editingNoteId !== null) {
+        const updated = await updateReadingNote(detail.id, editingNoteId, payload, token)
+        setDetail((current) =>
+          current
+            ? {
+                ...current,
+                notes: (current.notes ?? []).map((item) =>
+                  item.id === updated.id ? updated : item,
+                ),
+              }
+            : current,
+        )
+        resetNoteForm()
+        setNotice(t('notes.updated'))
+      } else {
+        const created = await createReadingNote(detail.id, payload, token)
+        setDetail((current) =>
+          current
+            ? {
+                ...current,
+                notes: [created, ...(current.notes ?? [])],
+              }
+            : current,
+        )
+        resetNoteForm()
+        setNotice(t('notes.saved'))
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('notes.saveError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDeleteNote(noteId: number) {
+    if (!detail) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteReadingNote(detail.id, noteId, token)
+      setDetail((current) =>
+        current
+          ? {
+              ...current,
+              notes: (current.notes ?? []).filter((item) => item.id !== noteId),
+            }
+          : current,
+      )
+      if (editingNoteId === noteId) resetNoteForm()
+      setNotice(t('notes.deleted'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('notes.deleteError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const totalPages = detail?.book.total_pages ?? null
   const isFinished = detail?.status === 'finished'
   const percent = detail
@@ -581,6 +736,66 @@ export function BookDetailModal({
               )}
             </section>
 
+            {(shelves.length > 0 || onCreateShelf) && (
+              <section className="detail-panel detail-shelves-section">
+                <div>
+                  <h3>{t('shelves.bookHeading')}</h3>
+                  <p className="panel-hint">
+                    {shelves.length > 0 ? t('shelves.bookHint') : t('shelves.bookEmpty')}
+                  </p>
+                </div>
+                {shelves.length > 0 && (
+                  <div className="detail-shelves-list">
+                    {shelves.map((shelf) => {
+                      const assigned = (detail.shelves ?? []).some(
+                        (tag) => tag.id === shelf.id,
+                      )
+                      return (
+                        <button
+                          key={shelf.id}
+                          type="button"
+                          className={`shelf-pill ${assigned ? 'active' : ''}`}
+                          disabled={saving}
+                          aria-pressed={assigned}
+                          onClick={() => handleToggleShelf(shelf.id)}
+                        >
+                          <i
+                            className="shelf-dot"
+                            style={{ backgroundColor: shelf.color }}
+                            aria-hidden="true"
+                          />
+                          <span>{shelf.name}</span>
+                          {assigned && <span aria-hidden="true">✓</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {onCreateShelf && (
+                  <form
+                    className="detail-quick-shelf-form"
+                    onSubmit={handleQuickCreateShelf}
+                  >
+                    <input
+                      type="text"
+                      maxLength={50}
+                      value={quickShelfName}
+                      onChange={(event) => setQuickShelfName(event.target.value)}
+                      placeholder={t('shelves.namePlaceholder')}
+                      aria-label={t('shelves.nameAria')}
+                    />
+                    <button
+                      type="submit"
+                      className="text-button"
+                      disabled={saving || !quickShelfName.trim()}
+                    >
+                      {t('shelves.newButton')}
+                    </button>
+                  </form>
+                )}
+              </section>
+            )}
+
             <div className="detail-panels row g-3">
               <div className="col-12 col-md-6">
                 <form className="detail-panel h-100" onSubmit={handleSaveProgress}>
@@ -695,6 +910,144 @@ export function BookDetailModal({
                 </form>
               </div>
             </div>
+
+            <section className="detail-notes-section">
+              <div className="detail-reviews-header">
+                <div>
+                  <h3>{t('notes.heading')}</h3>
+                  <span>
+                    {(detail.notes ?? []).length === 0
+                      ? t('notes.privacyHint')
+                      : (detail.notes ?? []).length === 1
+                        ? t('notes.countOne')
+                        : t('notes.countMany', { count: (detail.notes ?? []).length })}
+                  </span>
+                </div>
+              </div>
+
+              <form className="review-form" onSubmit={handleSaveNote}>
+                <div className="note-form-top">
+                  <div className="view-toggle" role="group" aria-label={t('notes.heading')}>
+                    <button
+                      type="button"
+                      className={`view-toggle-button ${!noteIsQuote ? 'active' : ''}`}
+                      aria-pressed={!noteIsQuote}
+                      onClick={() => setNoteIsQuote(false)}
+                    >
+                      {t('notes.typeNote')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`view-toggle-button ${noteIsQuote ? 'active' : ''}`}
+                      aria-pressed={noteIsQuote}
+                      onClick={() => setNoteIsQuote(true)}
+                    >
+                      “{t('notes.typeQuote')}”
+                    </button>
+                  </div>
+                  <label className="note-page-inline">
+                    <span>{t('notes.pageOptional')}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100_000}
+                      value={notePage}
+                      onChange={(event) => setNotePage(event.target.value)}
+                      placeholder={t('notes.pagePlaceholder')}
+                    />
+                  </label>
+                </div>
+
+                <textarea
+                  rows={2}
+                  maxLength={4000}
+                  className="note-textarea"
+                  value={noteContent}
+                  onChange={(event) => setNoteContent(event.target.value)}
+                  placeholder={
+                    noteIsQuote
+                      ? t('notes.contentPlaceholderQuote')
+                      : t('notes.contentPlaceholderNote')
+                  }
+                  required
+                />
+
+                <div className="panel-actions">
+                  {editingNoteId !== null && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={resetNoteForm}
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="primary-button panel-submit"
+                    disabled={saving || !noteContent.trim()}
+                  >
+                    {editingNoteId !== null
+                      ? t('notes.updateSubmit')
+                      : noteIsQuote
+                        ? t('notes.addQuoteSubmit')
+                        : t('notes.addSubmit')}
+                  </button>
+                </div>
+              </form>
+
+              {(detail.notes ?? []).length === 0 ? (
+                <p className="empty-reviews">{t('notes.empty')}</p>
+              ) : (
+                <div className="notes-list">
+                  {(detail.notes ?? []).map((note) => (
+                    <article
+                      className={`note-card ${note.is_quote ? 'note-card-quote' : ''}`}
+                      key={note.id}
+                    >
+                      <div className="note-card-top">
+                        <div className="note-card-badges">
+                          <span className="mine-badge">
+                            {note.is_quote ? t('notes.typeQuote') : t('notes.typeNote')}
+                          </span>
+                          {note.page_number !== null && (
+                            <span className="note-page-badge">
+                              {t('notes.pageBadge', { page: note.page_number })}
+                            </span>
+                          )}
+                          <span className="review-date">
+                            {formatDateTime(note.created_at, locale)}
+                          </span>
+                        </div>
+                        <div className="note-card-actions">
+                          <button
+                            type="button"
+                            className="card-link-button"
+                            disabled={saving}
+                            onClick={() => startEditNote(note)}
+                          >
+                            {t('notes.edit')}
+                          </button>
+                          <button
+                            type="button"
+                            className="danger-link-button"
+                            disabled={saving}
+                            onClick={() => handleDeleteNote(note.id)}
+                          >
+                            {t('detail.deleteReview')}
+                          </button>
+                        </div>
+                      </div>
+                      {note.is_quote ? (
+                        <blockquote className="note-quote-text">“{note.content}”</blockquote>
+                      ) : (
+                        <p className="review-content">{note.content}</p>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
 
             <section className="detail-reviews">
               <div className="detail-reviews-header">

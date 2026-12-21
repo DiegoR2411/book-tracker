@@ -13,6 +13,7 @@ import {
   updateLibraryStatus,
 } from './api/library'
 import { getRecommendations } from './api/recommendations'
+import { createShelf, deleteShelf, listShelves } from './api/shelves'
 import { AddBookStatusModal } from './components/AddBookStatusModal'
 import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
@@ -37,6 +38,7 @@ import type {
   OpenLibraryBook,
   ReadingStatus,
   RecommendationItem,
+  Shelf,
   StatusFilter,
   Theme,
   UserProfile,
@@ -60,6 +62,8 @@ function App() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<OpenLibraryBook[]>([])
   const [library, setLibrary] = useState<LibraryEntry[]>([])
+  const [shelves, setShelves] = useState<Shelf[]>([])
+  const [selectedShelfId, setSelectedShelfId] = useState<number | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
@@ -106,11 +110,12 @@ function App() {
     if (!token) return
 
     let active = true
-    Promise.all([getCurrentUser(token), listLibraryEntries(token)])
-      .then(([profile, entries]) => {
+    Promise.all([getCurrentUser(token), listLibraryEntries(token), listShelves(token)])
+      .then(([profile, entries, userShelves]) => {
         if (!active) return
         setUser(profile)
         setLibrary(entries)
+        setShelves(userShelves)
       })
       .catch((cause: unknown) => {
         if (!active) return
@@ -118,6 +123,7 @@ function App() {
         localStorage.removeItem('book-tracker-token')
         setUser(null)
         setLibrary([])
+        setShelves([])
         setToken(null)
       })
 
@@ -282,6 +288,43 @@ function App() {
     setNotice(t('feedback.csvExported'))
   }
 
+  async function handleCreateShelf(name: string, color: string): Promise<Shelf | null> {
+    if (!token) return null
+    setError('')
+    setNotice('')
+    try {
+      const created = await createShelf({ name, color }, token)
+      setShelves((current) =>
+        [...current, created].sort((a, b) => a.name.localeCompare(b.name, locale)),
+      )
+      setNotice(t('shelves.created', { name: created.name }))
+      return created
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('shelves.createError'))
+      return null
+    }
+  }
+
+  async function handleDeleteShelf(shelf: Shelf) {
+    if (!token) return
+    setError('')
+    setNotice('')
+    try {
+      await deleteShelf(shelf.id, token)
+      setShelves((current) => current.filter((item) => item.id !== shelf.id))
+      setSelectedShelfId((current) => (current === shelf.id ? null : current))
+      setLibrary((current) =>
+        current.map((entry) => ({
+          ...entry,
+          shelves: (entry.shelves ?? []).filter((tag) => tag.id !== shelf.id),
+        })),
+      )
+      setNotice(t('shelves.deleted', { name: shelf.name }))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('shelves.deleteError'))
+    }
+  }
+
   async function removeBook(entry: LibraryEntry) {
     if (!token) return
     setError('')
@@ -343,6 +386,8 @@ function App() {
     localStorage.removeItem('book-tracker-token')
     setUser(null)
     setLibrary([])
+    setShelves([])
+    setSelectedShelfId(null)
     setToken(null)
     setResults([])
     setRecommendations([])
@@ -392,6 +437,12 @@ function App() {
       } else if (statusFilter !== 'all' && entry.status !== statusFilter) {
         return false
       }
+      if (
+        selectedShelfId !== null &&
+        !(entry.shelves ?? []).some((tag) => tag.id === selectedShelfId)
+      ) {
+        return false
+      }
       if (!normalizedFilter) return true
       const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
       const authorMatch = entry.book.author_names.some((name) =>
@@ -435,7 +486,12 @@ function App() {
         user={user}
         activePage={activePage}
         libraryCount={library.length}
-        onNavigatePage={setActivePage}
+        onNavigatePage={(page) => {
+          setActivePage(page)
+          if (page === 'community' && token) {
+            void refreshCommunity()
+          }
+        }}
         onToggleTheme={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
         onOpenProfile={() => setProfileTarget({ mode: 'me' })}
         onSignOut={signOut}
@@ -697,6 +753,13 @@ function App() {
                 sortBy={sortBy}
                 counts={counts}
                 rereadCount={rereadEntries.length}
+                shelves={shelves}
+                selectedShelfId={selectedShelfId}
+                onSelectShelf={setSelectedShelfId}
+                onCreateShelf={async (name, color) => {
+                  await handleCreateShelf(name, color)
+                }}
+                onDeleteShelf={handleDeleteShelf}
                 onStatusFilterChange={setStatusFilter}
                 onLibraryQueryChange={setLibraryQuery}
                 onSortByChange={setSortBy}
@@ -795,6 +858,8 @@ function App() {
           entryId={selectedEntryId}
           token={token}
           currentUser={user}
+          shelves={shelves}
+          onCreateShelf={handleCreateShelf}
           onClose={() => setSelectedEntryId(null)}
           onEntryUpdated={handleEntryUpdated}
           onEntryRemoved={handleEntryRemovedFromModal}

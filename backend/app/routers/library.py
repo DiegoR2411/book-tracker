@@ -18,7 +18,14 @@ from app.schemas.library import (
     UpdateReadingProgressRequest,
     UpdateReadingStatusRequest,
 )
+from app.schemas.shelves import (
+    ReadingNoteCreateRequest,
+    ReadingNoteResponse,
+    ReadingNoteUpdateRequest,
+    UpdateEntryShelvesRequest,
+)
 from app.services.library import LibraryService
+from app.services.shelves import ReadingNoteService, ShelfService
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -37,6 +44,7 @@ def get_library_book_detail(
 def list_library(
     reading_status: Annotated[ReadingStatus | None, Query(alias="status")] = None,
     re_read: bool | None = None,
+    shelf_id: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
@@ -48,6 +56,7 @@ def list_library(
         current_user,
         status=reading_status,
         re_read=re_read,
+        shelf_id=shelf_id,
         limit=limit,
         offset=offset,
     )
@@ -135,6 +144,67 @@ def enrich_library_book(
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryBookDetailResponse:
     return library_service.enrich_entry(db, current_user, entry_id)
+
+
+@router.put("/{entry_id}/shelves", response_model=LibraryEntryResponse)
+def set_library_entry_shelves(
+    entry_id: int,
+    request: UpdateEntryShelvesRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    library_service: LibraryService = Depends(get_library_service),
+) -> LibraryEntryResponse:
+    ShelfService().replace_entry_shelves(db, current_user, entry_id, request.shelf_ids)
+    db.expire_all()
+    return library_service._get_entry_response(db, current_user.id, entry_id)
+
+
+@router.get("/{entry_id}/notes", response_model=list[ReadingNoteResponse])
+def list_library_entry_notes(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[ReadingNoteResponse]:
+    return ReadingNoteService().list_notes(db, current_user, entry_id)
+
+
+@router.post(
+    "/{entry_id}/notes",
+    response_model=ReadingNoteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_library_entry_note(
+    entry_id: int,
+    request: ReadingNoteCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ReadingNoteResponse:
+    return ReadingNoteService().create_note(db, current_user, entry_id, request)
+
+
+@router.patch("/{entry_id}/notes/{note_id}", response_model=ReadingNoteResponse)
+def update_library_entry_note(
+    entry_id: int,
+    note_id: int,
+    request: ReadingNoteUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ReadingNoteResponse:
+    return ReadingNoteService().update_note(db, current_user, entry_id, note_id, request)
+
+
+@router.delete(
+    "/{entry_id}/notes/{note_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_library_entry_note(
+    entry_id: int,
+    note_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    ReadingNoteService().delete_note(db, current_user, entry_id, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

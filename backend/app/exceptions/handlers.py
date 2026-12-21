@@ -14,6 +14,11 @@ from app.exceptions.books import (
     TotalPagesRequiredError,
 )
 from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
+from app.exceptions.shelves import (
+    ReadingNoteNotFoundError,
+    ShelfAlreadyExistsError,
+    ShelfNotFoundError,
+)
 from app.exceptions.users import (
     EmailAlreadyExistsError,
     UsernameAlreadyExistsError,
@@ -173,4 +178,34 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
             content={"detail": "Review not found"},
+        )
+
+    @app.exception_handler(ShelfAlreadyExistsError)
+    async def shelf_already_exists_handler(
+        request: Request,
+        exc: ShelfAlreadyExistsError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "A shelf with this name already exists"},
+        )
+
+    @app.exception_handler(ShelfNotFoundError)
+    async def shelf_not_found_handler(
+        request: Request,
+        exc: ShelfNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Shelf not found"},
+        )
+
+    @app.exception_handler(ReadingNoteNotFoundError)
+    async def reading_note_not_found_handler(
+        request: Request,
+        exc: ReadingNoteNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "Reading note not found"},
         )

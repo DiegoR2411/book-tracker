@@ -190,14 +190,6 @@ export function CommunitySection({
               {t('community.goToLibrary')}
             </button>
           )}
-          <button
-            type="button"
-            className="text-button"
-            disabled={loading}
-            onClick={onRefresh}
-          >
-            {loading ? t('common.loading') : t('community.refresh')}
-          </button>
         </div>
       </div>
 

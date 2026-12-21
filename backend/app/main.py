@@ -16,6 +16,7 @@ from app.routers import (
     library,
     recommendations,
     reviews,
+    shelves,
     users,
 )
 
@@ -54,6 +55,7 @@ app.include_router(community.router)
 app.include_router(library.router)
 app.include_router(recommendations.router)
 app.include_router(reviews.router)
+app.include_router(shelves.router)
 app.include_router(users.router)
 
 

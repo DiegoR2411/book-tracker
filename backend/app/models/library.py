@@ -10,6 +10,8 @@ from app.enums.reading_status import ReadingStatus
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.book import Book
+    from app.models.reading_note import ReadingNote
+    from app.models.shelf import LibraryShelf
 
 
 class Library(Base):
@@ -82,4 +84,14 @@ class Library(Base):
     book: Mapped["Book"] = relationship(
         "Book",
         back_populates="library_entries"
+    )
+    shelf_links: Mapped[list["LibraryShelf"]] = relationship(
+        "LibraryShelf",
+        back_populates="library_entry",
+        cascade="all, delete-orphan",
+    )
+    notes: Mapped[list["ReadingNote"]] = relationship(
+        "ReadingNote",
+        back_populates="library_entry",
+        cascade="all, delete-orphan",
     )

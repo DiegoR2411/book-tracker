@@ -87,4 +87,85 @@ describe('BookDetailModal', () => {
     // Native max attribute prevents exceeding 200
     expect(pageInput).toHaveAttribute('max', '200')
   })
+
+  it('allows toggling custom shelves and creating private quotes', async () => {
+    const user = userEvent.setup()
+    const onEntryUpdated = vi.fn()
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ...detailWithoutPages, shelves: [], notes: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...detailWithoutPages,
+            shelves: [{ id: 10, name: 'Favoritos', color: '#56428c' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 55,
+            library_id: 7,
+            content: 'Una gran frase para recordar.',
+            page_number: 42,
+            is_quote: true,
+            created_at: '2026-12-21T12:00:00Z',
+            updated_at: '2026-12-21T12:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+
+    render(
+      <BookDetailModal
+        entryId={7}
+        token="jwt-token"
+        currentUser={{ id: 1, username: 'diego', email: 'diego@example.com' }}
+        shelves={[
+          {
+            id: 10,
+            name: 'Favoritos',
+            color: '#56428c',
+            book_count: 0,
+            created_at: '2026-12-21T10:00:00Z',
+          },
+        ]}
+        onClose={vi.fn()}
+        onEntryUpdated={onEntryUpdated}
+        onEntryRemoved={vi.fn()}
+        onViewUserProfile={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Sinopsis de prueba.')).toBeInTheDocument()
+    })
+
+    // Assign custom shelf
+    await user.click(screen.getByRole('button', { name: 'Favoritos' }))
+    await waitFor(() => {
+      expect(onEntryUpdated).toHaveBeenCalledTimes(1)
+    })
+
+    // Switch to Quote mode and save a private quote with page 42
+    await user.click(screen.getByRole('button', { name: /Cita/i }))
+    await user.type(screen.getByPlaceholderText(/Ej\. 42/i), '42')
+    await user.type(
+      screen.getByPlaceholderText(/Copia una frase/i),
+      'Una gran frase para recordar.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Guardar cita' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('“Una gran frase para recordar.”')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Pág. 42')).toBeInTheDocument()
+  })
 })

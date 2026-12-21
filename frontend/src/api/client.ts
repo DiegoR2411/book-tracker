@@ -1,6 +1,9 @@
 import type { ApiError, TokenResponse } from '../types/api'
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(
+  /\/+$/,
+  '',
+)
 export const ACCESS_TOKEN_STORAGE_KEY = 'book-tracker-token'
 export const REFRESH_TOKEN_STORAGE_KEY = 'book-tracker-refresh-token'
 

@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://book-tracker-api-x9is.onrender.com/:path*"
+    }
+  ]
+}

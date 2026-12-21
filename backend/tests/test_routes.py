@@ -46,6 +46,22 @@ class RouteContractTests(unittest.TestCase):
         self.assertNotIn("/library/", openapi_paths)
         self.assertNotIn("/books/{book_id}/reviews/", openapi_paths)
 
+        self.assertIn("201", openapi_paths["/users"]["post"]["responses"])
+
+        library_params = {
+            param["name"] for param in openapi_paths["/library"]["get"].get("parameters", [])
+        }
+        self.assertTrue({"status", "limit", "offset"}.issubset(library_params))
+
+        review_params = {
+            param["name"]
+            for param in openapi_paths["/books/{book_id}/reviews"]["get"].get(
+                "parameters",
+                [],
+            )
+        }
+        self.assertTrue({"limit", "offset"}.issubset(review_params))
+
     def test_health_endpoint_reports_ok_when_database_is_reachable(self):
         engine = create_engine("sqlite://")
         try:

@@ -171,6 +171,27 @@ class ReviewServiceTests(unittest.TestCase):
         with self.assertRaises(CatalogBookNotFoundError):
             self.service.list_for_book(self.db, 999)
 
+    def test_list_reviews_supports_pagination(self):
+        first = self.service.create(
+            self.db,
+            self.reader,
+            self.book.id,
+            ReviewCreateRequest(rating=5),
+        )
+        second = self.service.create(
+            self.db,
+            self.other_reader,
+            self.book.id,
+            ReviewCreateRequest(rating=4),
+        )
+
+        first_page = self.service.list_for_book(self.db, self.book.id, limit=1, offset=0)
+        second_page = self.service.list_for_book(self.db, self.book.id, limit=1, offset=1)
+
+        self.assertEqual(len(first_page), 1)
+        self.assertEqual(len(second_page), 1)
+        self.assertEqual({first_page[0].id, second_page[0].id}, {first.id, second.id})
+
 
 if __name__ == "__main__":
     unittest.main()

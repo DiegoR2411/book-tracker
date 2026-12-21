@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 
 from sqlalchemy import select
@@ -28,13 +29,26 @@ from app.schemas.reviews import ReviewResponse
 
 
 class LibraryService:
-    def list_entries(self, db: Session, user: User) -> list[LibraryEntryResponse]:
+    def list_entries(
+        self,
+        db: Session,
+        user: User,
+        status: ReadingStatus | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[LibraryEntryResponse]:
         statement = (
             select(Library)
             .options(_entry_load_options())
             .where(Library.user_id == user.id)
             .order_by(Library.added_at.desc(), Library.id.desc())
         )
+        if status is not None:
+            statement = statement.where(Library.status == status)
+        if offset > 0:
+            statement = statement.offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
         return [_to_response(entry) for entry in db.scalars(statement).all()]
 
     def get_entry_detail(
@@ -79,6 +93,20 @@ class LibraryService:
             ],
         )
 
+    def add_open_library_book(
+        self,
+        db: Session,
+        user: User,
+        open_library_id: str,
+        fetch_book: Callable[[str], OpenLibraryBook],
+    ) -> LibraryEntryResponse:
+        api_id = f"openlibrary:{open_library_id}"
+        book = db.scalar(select(Book).where(Book.api_id == api_id))
+        if book is not None:
+            return self._add_book_entry(db, user, book)
+
+        return self.add_book(db, user, fetch_book(open_library_id))
+
     def add_book(
         self,
         db: Session,
@@ -110,6 +138,14 @@ class LibraryService:
             else:
                 self._add_authors(db, book, book_data.author_names)
 
+        return self._add_book_entry(db, user, book)
+
+    def _add_book_entry(
+        self,
+        db: Session,
+        user: User,
+        book: Book,
+    ) -> LibraryEntryResponse:
         existing_entry = db.scalar(
             select(Library).where(
                 Library.user_id == user.id,
@@ -273,8 +309,14 @@ class LibraryService:
             author = db.scalar(select(Author).where(Author.name == name))
             if author is None:
                 author = Author(name=name)
-                db.add(author)
-                db.flush()
+                try:
+                    with db.begin_nested():
+                        db.add(author)
+                        db.flush()
+                except IntegrityError:
+                    author = db.scalar(select(Author).where(Author.name == name))
+                    if author is None:
+                        raise
             db.add(BookAuthor(book_id=book.id, author_id=author.id))
 
     def _get_entry(
@@ -312,7 +354,6 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
     return LibraryEntryResponse(
         id=entry.id,
         status=entry.status,
-        rating=entry.rating,
         current_page=entry.current_page,
         re_read_count=entry.re_read_count,
         added_at=entry.added_at,

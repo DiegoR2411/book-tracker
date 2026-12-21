@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
+from app.enums.reading_status import ReadingStatus
 from app.integrations.open_library import get_book
 from app.models.user import User
 from app.schemas.library import (
@@ -31,11 +34,20 @@ def get_library_book_detail(
 
 @router.get("", response_model=list[LibraryEntryResponse])
 def list_library(
+    reading_status: Annotated[ReadingStatus | None, Query(alias="status")] = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     library_service: LibraryService = Depends(get_library_service),
 ) -> list[LibraryEntryResponse]:
-    return library_service.list_entries(db, current_user)
+    return library_service.list_entries(
+        db,
+        current_user,
+        status=reading_status,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(
@@ -49,8 +61,12 @@ def add_book_to_library(
     current_user: User = Depends(get_current_user),
     library_service: LibraryService = Depends(get_library_service),
 ) -> LibraryEntryResponse:
-    book = get_book(request.open_library_id)
-    return library_service.add_book(db, current_user, book)
+    return library_service.add_open_library_book(
+        db,
+        current_user,
+        request.open_library_id,
+        get_book,
+    )
 
 
 @router.patch("/{entry_id}", response_model=LibraryEntryResponse)

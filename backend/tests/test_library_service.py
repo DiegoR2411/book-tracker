@@ -344,6 +344,72 @@ class LibraryServiceTests(unittest.TestCase):
                 finish_date=date.today() - timedelta(days=1),
             )
 
+    def test_add_open_library_book_reuses_local_catalog_without_refetching(self):
+        fetched_ids = []
+
+        def fetch_book(open_library_id: str) -> OpenLibraryBook:
+            fetched_ids.append(open_library_id)
+            return OpenLibraryBook(
+                open_library_id=open_library_id,
+                title="The Hobbit",
+                author_names=["J. R. R. Tolkien"],
+            )
+
+        first = self.service.add_open_library_book(
+            self.db,
+            self.user,
+            "OL123W",
+            fetch_book,
+        )
+        second = self.service.add_open_library_book(
+            self.db,
+            self.other_user,
+            "OL123W",
+            fetch_book,
+        )
+
+        self.assertEqual(fetched_ids, ["OL123W"])
+        self.assertEqual(first.book.id, second.book.id)
+
+    def test_list_entries_supports_status_filtering_and_pagination(self):
+        first = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL1W", title="Book One"),
+        )
+        second = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL2W", title="Book Two"),
+        )
+        third = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(open_library_id="OL3W", title="Book Three"),
+        )
+        self.service.update_status(
+            self.db,
+            self.user,
+            second.id,
+            UpdateReadingStatusRequest(status=ReadingStatus.READING),
+        )
+
+        reading_only = self.service.list_entries(
+            self.db,
+            self.user,
+            status=ReadingStatus.READING,
+        )
+        self.assertEqual([entry.id for entry in reading_only], [second.id])
+
+        paged = self.service.list_entries(
+            self.db,
+            self.user,
+            limit=1,
+            offset=1,
+        )
+        self.assertEqual(len(paged), 1)
+        self.assertIn(paged[0].id, {first.id, second.id, third.id})
+
 
 if __name__ == "__main__":
     unittest.main()

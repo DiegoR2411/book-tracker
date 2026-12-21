@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     db_host: str
     db_port: int
     db_name: str
+    db_echo: bool = False
 
     secret_key: str
     algorithm: str = "HS256"

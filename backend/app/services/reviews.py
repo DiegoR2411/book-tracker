@@ -15,15 +15,23 @@ class ReviewService:
         self,
         db: Session,
         book_id: int,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[ReviewResponse]:
         self._require_book(db, book_id)
 
-        reviews = db.scalars(
+        statement = (
             select(Review)
             .options(joinedload(Review.user))
             .where(Review.book_id == book_id)
             .order_by(Review.created_at.desc(), Review.id.desc())
-        ).all()
+        )
+        if offset > 0:
+            statement = statement.offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+
+        reviews = db.scalars(statement).all()
         return [_to_response(review) for review in reviews]
 
     def create(

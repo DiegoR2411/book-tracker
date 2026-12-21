@@ -10,7 +10,8 @@ from app.utils.password import verify_password
 
 class AuthService:
     def login(self, db: Session, login_data: LoginRequest) -> TokenResponse:
-        user = db.scalar(select(User).where(User.email == login_data.email))
+        normalized_email = login_data.email.strip().lower()
+        user = db.scalar(select(User).where(User.email == normalized_email))
         if not user or not verify_password(login_data.password, user.hashed_password):
             raise InvalidCredentialsError()
         access_token = create_access_token(user.id)

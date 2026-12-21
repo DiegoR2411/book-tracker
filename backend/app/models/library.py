@@ -40,11 +40,6 @@ class Library(Base):
         default=ReadingStatus.WANT_TO_READ
     )
 
-    rating: Mapped[int | None] = mapped_column(
-        Integer,
-        nullable=True
-    )
-
     current_page: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -68,13 +63,13 @@ class Library(Base):
     )
 
     added_at: Mapped[datetime] = mapped_column(
-        DateTime(),
+        DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
 
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(),
+        DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False

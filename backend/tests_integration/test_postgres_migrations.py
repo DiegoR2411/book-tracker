@@ -61,6 +61,30 @@ class PostgreSQLMigrationTests(unittest.TestCase):
 
             connection.execute(
                 text(
+                    "INSERT INTO authors (name, created_at, updated_at) "
+                    "VALUES ('Duplicate Author', :now, :now), "
+                    "('Duplicate Author', :now, :now)"
+                ),
+                {"now": now},
+            )
+            author_ids = connection.execute(
+                text("SELECT id FROM authors WHERE name = 'Duplicate Author' ORDER BY id")
+            ).scalars().all()
+            first_book_id = connection.execute(
+                text("SELECT id FROM books WHERE title = 'Migration book 1'")
+            ).scalar_one()
+            for author_id in author_ids:
+                connection.execute(
+                    text(
+                        "INSERT INTO book_authors "
+                        "(book_id, author_id, contribution_type, created_at) "
+                        "VALUES (:book_id, :author_id, 'Author', :now)"
+                    ),
+                    {"book_id": first_book_id, "author_id": author_id, "now": now},
+                )
+
+            connection.execute(
+                text(
                     "INSERT INTO reviews "
                     "(user_id, book_id, content, contains_spoilers, created_at, updated_at) "
                     "SELECT :user_id, id, 'Legacy review', false, :now, :now "
@@ -89,11 +113,32 @@ class PostgreSQLMigrationTests(unittest.TestCase):
                 text("SELECT content, rating FROM reviews")
             ).one()
             self.assertEqual(review, ("Legacy review", None))
+            author_count = connection.execute(
+                text("SELECT COUNT(*) FROM authors WHERE name = 'Duplicate Author'")
+            ).scalar_one()
+            self.assertEqual(author_count, 1)
+            link_count = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM book_authors ba "
+                    "JOIN authors a ON a.id = ba.author_id "
+                    "WHERE a.name = 'Duplicate Author'"
+                )
+            ).scalar_one()
+            self.assertEqual(link_count, 1)
+            has_library_rating = connection.execute(
+                text(
+                    "SELECT EXISTS ("
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_name = 'library' AND column_name = 'rating'"
+                    ")"
+                )
+            ).scalar_one()
+            self.assertFalse(has_library_rating)
             self.assertEqual(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one(),
-                "8c4d2e6f91a0",
+                "9d3e7b1c42f1",
             )
 
 

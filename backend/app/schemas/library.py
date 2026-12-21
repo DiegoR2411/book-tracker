@@ -16,7 +16,6 @@ class AddLibraryBookRequest(BaseModel):
 class LibraryEntryResponse(BaseModel):
     id: int
     status: ReadingStatus
-    rating: int | None
     current_page: int
     re_read_count: int
     added_at: datetime

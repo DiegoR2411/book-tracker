@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -17,11 +19,13 @@ router = APIRouter(
 @router.get("", response_model=list[ReviewResponse])
 def list_book_reviews(
     book_id: int,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     review_service: ReviewService = Depends(get_review_service),
 ) -> list[ReviewResponse]:
-    return review_service.list_for_book(db, book_id)
+    return review_service.list_for_book(db, book_id, limit=limit, offset=offset)
 
 
 @router.post(

@@ -154,7 +154,8 @@ Authenticated library endpoints:
 - `POST /library` adds a book with initial status `want_to_read`; reading dates
   start as `null`, independently of when it was added. Do not send `status` in
   the add request; the `open_library_id` is the only required field.
-- `GET /library` lists the signed-in user's books.
+- `GET /library` lists the signed-in user's books (supports optional `status`,
+  `limit`, and `offset` query parameters).
 - `GET /library/{entry_id}` returns the book, authors, reading data, and reviews.
 - `PATCH /library/{entry_id}` updates a reading status, for example
   `{"status": "reading"}`. Supported statuses are `want_to_read`, `reading`,
@@ -172,7 +173,8 @@ Authenticated library endpoints:
   both dates.
 - `DELETE /library/{entry_id}` removes a book from that user's library without
   deleting the shared catalog record.
-- `GET /books/{book_id}/reviews` lists reviews for the catalog book.
+- `GET /books/{book_id}/reviews` lists reviews for the catalog book (supports
+  optional `limit` and `offset` query parameters).
 - `POST /books/{book_id}/reviews` creates one review per user/book; it must
   contain a rating from 1 to 5, a comment, or both.
 - `PUT /books/{book_id}/reviews/{review_id}` replaces the user's own review;

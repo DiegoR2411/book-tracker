@@ -30,6 +30,7 @@ interface BookDetailModalProps {
   onClose: () => void
   onEntryUpdated: (entry: LibraryEntry) => void
   onEntryRemoved: (entryId: number, title: string) => void
+  onViewUserProfile: (username: string) => void
 }
 
 function getTodayUtcDate(): string {
@@ -53,6 +54,7 @@ export function BookDetailModal({
   onClose,
   onEntryUpdated,
   onEntryRemoved,
+  onViewUserProfile,
 }: BookDetailModalProps) {
   const [detail, setDetail] = useState<LibraryBookDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -727,7 +729,13 @@ export function BookDetailModal({
                       <article className="review-card" key={review.id}>
                         <div className="review-card-top">
                           <div className="review-author-line">
-                            <strong>{review.username}</strong>
+                            <button
+                              type="button"
+                              className="author-profile-link"
+                              onClick={() => onViewUserProfile(review.username)}
+                            >
+                              {review.username}
+                            </button>
                             {isMine && <span className="mine-badge">Tú</span>}
                             <span className="review-date">
                               {formatDateTime(review.created_at)}

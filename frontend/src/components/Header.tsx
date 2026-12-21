@@ -1,10 +1,11 @@
-import type { ApiStatus, Theme, User } from '../types/api'
+import type { ApiStatus, Theme, UserProfile } from '../types/api'
 
 interface HeaderProps {
   apiStatus: ApiStatus
   theme: Theme
-  user: User | null
+  user: UserProfile | null
   onToggleTheme: () => void
+  onOpenProfile: () => void
   onSignOut: () => void
 }
 
@@ -13,8 +14,12 @@ export function Header({
   theme,
   user,
   onToggleTheme,
+  onOpenProfile,
   onSignOut,
 }: HeaderProps) {
+  const label = user?.display_name || user?.username || ''
+  const initial = label ? label.charAt(0).toUpperCase() : ''
+
   return (
     <header className="topbar d-flex flex-column flex-sm-row">
       <a className="brand" href="/" aria-label="Book Tracker, inicio">
@@ -41,7 +46,17 @@ export function Header({
         </button>
         {user && (
           <>
-            <span className="welcome-user">Hola, {user.username}</span>
+            <button
+              type="button"
+              className="profile-trigger"
+              onClick={onOpenProfile}
+              aria-label="Abrir mi perfil"
+            >
+              <span className="profile-avatar-mini" aria-hidden="true">
+                {initial}
+              </span>
+              <span className="welcome-user">{label}</span>
+            </button>
             <button className="text-button" onClick={onSignOut}>
               Salir
             </button>

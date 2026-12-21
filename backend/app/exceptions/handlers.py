@@ -15,6 +15,7 @@ from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
 from app.exceptions.users import (
     EmailAlreadyExistsError,
     UsernameAlreadyExistsError,
+    UserNotFoundError,
 )
 
 
@@ -38,6 +39,16 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": "Email already exists"},
+        )
+
+    @app.exception_handler(UserNotFoundError)
+    async def user_not_found_handler(
+        request: Request,
+        exc: UserNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": "User profile not found"},
         )
 
     @app.exception_handler(InvalidCredentialsError)

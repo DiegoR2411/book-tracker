@@ -11,6 +11,7 @@ interface BookPreviewModalProps {
   onClose: () => void
   onAddBook: (book: OpenLibraryBook) => Promise<void>
   onOpenLibraryEntry: (entryId: number) => void
+  onViewUserProfile: (username: string) => void
 }
 
 function formatDateTime(iso: string): string {
@@ -31,6 +32,7 @@ export function BookPreviewModal({
   onClose,
   onAddBook,
   onOpenLibraryEntry,
+  onViewUserProfile,
 }: BookPreviewModalProps) {
   const [preview, setPreview] = useState<BookPreview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -219,7 +221,13 @@ export function BookPreviewModal({
                     <article className="review-card" key={review.id}>
                       <div className="review-card-top">
                         <div className="review-author-line">
-                          <strong>{review.username}</strong>
+                          <button
+                            type="button"
+                            className="author-profile-link"
+                            onClick={() => onViewUserProfile(review.username)}
+                          >
+                            {review.username}
+                          </button>
                           <span className="review-date">
                             {formatDateTime(review.created_at)}
                           </span>

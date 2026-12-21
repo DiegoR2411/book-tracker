@@ -13,11 +13,19 @@ import app.models
 from app.core.config import settings
 from app.database.session import Base
 from app.dependencies.auth import get_current_user
+from app.enums.reading_status import ReadingStatus
 from app.exceptions.auth import InvalidCredentialsError
-from app.exceptions.users import EmailAlreadyExistsError, UsernameAlreadyExistsError
+from app.exceptions.users import (
+    EmailAlreadyExistsError,
+    UsernameAlreadyExistsError,
+    UserNotFoundError,
+)
+from app.models.book import Book
+from app.models.library import Library
+from app.models.review import Review
 from app.models.user import User
 from app.schemas.auth import LoginRequest
-from app.schemas.users import UserCreate
+from app.schemas.users import UserCreate, UserProfileUpdateRequest
 from app.services.auth import AuthService
 from app.services.users import UserService
 from app.utils.jwt import create_access_token, decode_access_token
@@ -218,6 +226,117 @@ class AuthAndUserServiceTests(unittest.TestCase):
                 db=self.db,
             )
         self.assertEqual(bad_sub.exception.status_code, 401)
+
+    def test_profile_update_stats_and_public_visibility(self):
+        alice = self.user_service.create_user(
+            self.db,
+            UserCreate(
+                username="alice",
+                email="alice@example.com",
+                password="password123",
+            ),
+        )
+        bob = self.user_service.create_user(
+            self.db,
+            UserCreate(
+                username="bob",
+                email="bob@example.com",
+                password="password123",
+            ),
+        )
+
+        book_one = Book(
+            api_id="openlibrary:OL1W",
+            source="openlibrary",
+            title="Dune",
+            total_pages=412,
+        )
+        book_two = Book(
+            api_id="openlibrary:OL2W",
+            source="openlibrary",
+            title="The Hobbit",
+            total_pages=310,
+        )
+        self.db.add_all([book_one, book_two])
+        self.db.flush()
+        today = datetime.now(timezone.utc).date()
+        self.db.add_all(
+            [
+                Library(
+                    user_id=alice.id,
+                    book_id=book_one.id,
+                    status=ReadingStatus.READING,
+                    current_page=150,
+                    start_date=today,
+                ),
+                Library(
+                    user_id=alice.id,
+                    book_id=book_two.id,
+                    status=ReadingStatus.FINISHED,
+                    current_page=310,
+                    start_date=today,
+                    finish_date=today,
+                ),
+                Review(
+                    user_id=alice.id,
+                    book_id=book_two.id,
+                    rating=5,
+                    content="Timeless fantasy",
+                ),
+            ]
+        )
+        self.db.commit()
+
+        updated = self.user_service.update_profile(
+            self.db,
+            alice,
+            UserProfileUpdateRequest(
+                display_name="  Alice Reader  ",
+                bio="  Science fiction & fantasy fan  ",
+                favorite_genre="Sci-Fi",
+                annual_reading_goal=24,
+            ),
+        )
+        self.assertEqual(updated.display_name, "Alice Reader")
+        self.assertEqual(updated.bio, "Science fiction & fantasy fan")
+        self.assertEqual(updated.favorite_genre, "Sci-Fi")
+        self.assertEqual(updated.annual_reading_goal, 24)
+        self.assertTrue(updated.is_public)
+        self.assertEqual(updated.stats.total_books, 2)
+        self.assertEqual(updated.stats.reading, 1)
+        self.assertEqual(updated.stats.finished, 1)
+        self.assertEqual(updated.stats.finished_this_year, 1)
+        self.assertEqual(updated.stats.total_pages_read, 460)
+        self.assertEqual(updated.stats.total_reviews, 1)
+        self.assertEqual(updated.stats.average_rating, 5.0)
+
+        with self.assertRaises(UsernameAlreadyExistsError):
+            self.user_service.update_profile(
+                self.db,
+                alice,
+                UserProfileUpdateRequest(username="bob"),
+            )
+
+        public_view = self.user_service.get_public_profile(self.db, bob, "alice")
+        self.assertEqual(public_view.username, "alice")
+        self.assertEqual(public_view.display_name, "Alice Reader")
+        self.assertFalse(hasattr(public_view, "email"))
+        self.assertEqual([b.title for b in public_view.currently_reading], ["Dune"])
+        self.assertEqual([b.title for b in public_view.recent_finished], ["The Hobbit"])
+        self.assertEqual(public_view.recent_reviews[0].book_title, "The Hobbit")
+
+        self.user_service.update_profile(
+            self.db,
+            alice,
+            UserProfileUpdateRequest(is_public=False),
+        )
+        with self.assertRaises(UserNotFoundError):
+            self.user_service.get_public_profile(self.db, bob, "alice")
+
+        # Owner can still view their own profile when private
+        self_view = self.user_service.get_public_profile(self.db, alice, "alice")
+        self.assertEqual(self_view.username, "alice")
+        self.assertFalse(self_view.is_public)
 
 
 if __name__ == "__main__":

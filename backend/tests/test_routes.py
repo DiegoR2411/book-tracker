@@ -23,6 +23,8 @@ class RouteContractTests(unittest.TestCase):
             ("GET", "/health"),
             ("POST", "/users"),
             ("GET", "/users/me"),
+            ("PATCH", "/users/me"),
+            ("GET", "/users/{username}"),
             ("POST", "/auth/login"),
             ("GET", "/books/search"),
             ("GET", "/books/{open_library_id}"),

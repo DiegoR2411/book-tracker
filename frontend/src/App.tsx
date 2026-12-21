@@ -14,6 +14,8 @@ import { BookDetailModal } from './components/BookDetailModal'
 import { BookPreviewModal } from './components/BookPreviewModal'
 import { Header } from './components/Header'
 import { LibraryGrid } from './components/LibraryGrid'
+import { ProfileModal } from './components/ProfileModal'
+import type { ProfileTarget } from './components/ProfileModal'
 import { SearchResults } from './components/SearchResults'
 import type {
   ApiStatus,
@@ -24,7 +26,7 @@ import type {
   ReadingStatus,
   StatusFilter,
   Theme,
-  User,
+  UserProfile,
 } from './types/api'
 import './App.css'
 
@@ -34,7 +36,7 @@ function App() {
     localStorage.getItem('book-tracker-theme') === 'dark' ? 'dark' : 'light',
   )
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<UserProfile | null>(null)
   const [authMode, setAuthMode] = useState<AuthMode>('login')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
@@ -47,6 +49,7 @@ function App() {
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
+  const [profileTarget, setProfileTarget] = useState<ProfileTarget | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -188,6 +191,7 @@ function App() {
     setResults([])
     setSelectedEntryId(null)
     setPreviewBook(null)
+    setProfileTarget(null)
     setStatusFilter('all')
     setLibraryQuery('')
     setSortBy('recent')
@@ -259,6 +263,7 @@ function App() {
         theme={theme}
         user={user}
         onToggleTheme={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
+        onOpenProfile={() => setProfileTarget({ mode: 'me' })}
         onSignOut={signOut}
       />
 
@@ -392,6 +397,10 @@ function App() {
             setPreviewBook(null)
             setSelectedEntryId(entryId)
           }}
+          onViewUserProfile={(targetUsername) => {
+            setPreviewBook(null)
+            setProfileTarget({ mode: 'public', username: targetUsername })
+          }}
         />
       )}
 
@@ -404,6 +413,26 @@ function App() {
           onClose={() => setSelectedEntryId(null)}
           onEntryUpdated={handleEntryUpdated}
           onEntryRemoved={handleEntryRemovedFromModal}
+          onViewUserProfile={(targetUsername) => {
+            setSelectedEntryId(null)
+            setProfileTarget({ mode: 'public', username: targetUsername })
+          }}
+        />
+      )}
+
+      {profileTarget !== null && token && (
+        <ProfileModal
+          key={
+            profileTarget.mode === 'me'
+              ? 'profile:me'
+              : `profile:public:${profileTarget.username}`
+          }
+          target={profileTarget}
+          token={token}
+          currentUser={user}
+          onClose={() => setProfileTarget(null)}
+          onSelectTarget={setProfileTarget}
+          onProfileUpdated={setUser}
         />
       )}
 

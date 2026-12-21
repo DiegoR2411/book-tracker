@@ -13,10 +13,86 @@ export interface ApiError {
   detail?: string | ApiValidationIssue[]
 }
 
+export interface ReadingStats {
+  total_books: number
+  want_to_read: number
+  reading: number
+  finished: number
+  on_hold: number
+  dropped: number
+  finished_this_year: number
+  total_pages_read: number
+  total_reviews: number
+  average_rating: number | null
+}
+
 export interface User {
   id: number
   username: string
   email: string
+  display_name?: string | null
+  bio?: string | null
+  favorite_genre?: string | null
+  annual_reading_goal?: number | null
+  is_public?: boolean
+  created_at?: string
+}
+
+export interface UserProfile extends User {
+  display_name: string | null
+  bio: string | null
+  favorite_genre: string | null
+  annual_reading_goal: number | null
+  is_public: boolean
+  created_at: string
+  stats: ReadingStats
+}
+
+export interface UserProfileUpdatePayload {
+  username?: string
+  display_name?: string | null
+  bio?: string | null
+  favorite_genre?: string | null
+  annual_reading_goal?: number | null
+  is_public?: boolean
+}
+
+export interface ProfileBookSummary {
+  book_id: number
+  open_library_id: string | null
+  title: string
+  author_names: string[]
+  cover_url: string | null
+  status: ReadingStatus
+  current_page: number
+  total_pages: number | null
+  finish_date: string | null
+}
+
+export interface ProfileReviewSummary {
+  id: number
+  book_id: number
+  book_title: string
+  book_cover_url: string | null
+  rating: number | null
+  content: string | null
+  contains_spoilers: boolean
+  created_at: string
+}
+
+export interface PublicUserProfile {
+  id: number
+  username: string
+  display_name: string | null
+  bio: string | null
+  favorite_genre: string | null
+  annual_reading_goal: number | null
+  is_public: boolean
+  created_at: string
+  stats: ReadingStats
+  currently_reading: ProfileBookSummary[]
+  recent_finished: ProfileBookSummary[]
+  recent_reviews: ProfileReviewSummary[]
 }
 
 export interface TokenResponse {

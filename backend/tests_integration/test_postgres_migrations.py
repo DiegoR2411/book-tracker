@@ -134,11 +134,18 @@ class PostgreSQLMigrationTests(unittest.TestCase):
                 )
             ).scalar_one()
             self.assertFalse(has_library_rating)
+            profile_row = connection.execute(
+                text(
+                    "SELECT display_name, bio, favorite_genre, annual_reading_goal, is_public "
+                    "FROM users WHERE username = 'migration-reader'"
+                )
+            ).one()
+            self.assertEqual(profile_row, (None, None, None, None, True))
             self.assertEqual(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one(),
-                "9d3e7b1c42f1",
+                "a4f1c9e203b8",
             )
 
 

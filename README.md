@@ -17,15 +17,15 @@ The application allows users to manage their books and build a personalized read
 - Password hashing
 - User data persistence with PostgreSQL
 - Login with JWT and authenticated-user resolution
-- Authenticated user profile (`GET /users/me`)
-- Book search through the free Open Library Search API
+- Authenticated user profile and reading statistics (`GET /users/me`, `PATCH /users/me`)
+- Public reader profiles with privacy control (`GET /users/{username}`)
+- Book search and pre-add synopsis preview through the free Open Library API
 - Personal library with per-user reading status
 - Reading progress and start/completion dates
 - Book details and owner-managed reviews
 
 ### Planned
 
-- User profiles
 - Recommendations
 
 ## Technologies
@@ -57,7 +57,7 @@ The application allows users to manage their books and build a personalized read
 - [x] Reading status tracking
 - [x] Reading progress and completion dates
 - [x] Book details and reviews
-- [ ] User profiles
+- [x] User profiles
 - [ ] Recommendations
 
 ## Project Status
@@ -75,8 +75,9 @@ Current progress:
 - Open Library search and authenticated personal library endpoints implemented
 - Reading progress and start/completion dates implemented
 - Owner-scoped book details and reviews implemented
+- Editable user profiles, reading statistics, annual reading goals, and public reader profiles implemented
 - Initial API endpoints available
-- React frontend for authentication, book search, personal library filtering, reading progress, reading dates, book details, and reviews implemented
+- React frontend for authentication, book search, synopsis previews, personal library filtering/sorting, reading progress, reading dates, book details, reviews, and user profiles implemented
 
 ## Project structure
 

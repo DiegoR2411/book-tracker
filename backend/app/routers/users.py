@@ -5,7 +5,13 @@ from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.users import get_user_service
 from app.models.user import User
-from app.schemas.users import UserCreate, UserResponse
+from app.schemas.users import (
+    PublicUserProfileResponse,
+    UserCreate,
+    UserProfileResponse,
+    UserProfileUpdateRequest,
+    UserResponse,
+)
 from app.services.users import UserService
 
 router = APIRouter(
@@ -14,9 +20,33 @@ router = APIRouter(
 )
 
 
-@router.get("/me", response_model=UserResponse)
-def get_my_profile(current_user: User = Depends(get_current_user)):
-    return current_user
+@router.get("/me", response_model=UserProfileResponse)
+def get_my_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+) -> UserProfileResponse:
+    return user_service.get_my_profile(db, current_user)
+
+
+@router.patch("/me", response_model=UserProfileResponse)
+def update_my_profile(
+    updates: UserProfileUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+) -> UserProfileResponse:
+    return user_service.update_profile(db, current_user, updates)
+
+
+@router.get("/{username}", response_model=PublicUserProfileResponse)
+def get_user_profile(
+    username: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+) -> PublicUserProfileResponse:
+    return user_service.get_public_profile(db, current_user, username)
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

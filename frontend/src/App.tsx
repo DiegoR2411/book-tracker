@@ -236,7 +236,7 @@ function App() {
           </div>
 
           <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
-            <span className="search-icon" aria-hidden="true">⌕</span>
+            <span className="search-icon col-auto" aria-hidden="true">⌕</span>
             <div className="col">
               <input
                 value={query}

@@ -57,9 +57,9 @@
 }
 
 * { box-sizing: border-box; }
-html { min-width: 320px; min-height: 100%; background: var(--paper); }
-body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--paper); transition: background-color .15s, color .15s; }
-#root { min-height: 100vh; }
+html { width: 100%; min-width: 320px; min-height: 100%; background: var(--paper); color: var(--ink); }
+body { width: 100%; min-width: 320px; min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--paper); color: var(--ink); transition: background-color .15s, color .15s; }
+#root { display: flex; flex-direction: column; width: 100%; min-height: 100vh; min-height: 100dvh; }
 button, input, select { font: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #bc8265; outline-offset: 3px; }
 ::selection { color: var(--accent-contrast); background: var(--accent); }

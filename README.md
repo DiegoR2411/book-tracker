@@ -1,105 +1,74 @@
 # Book Tracker
 
-Book Tracker is a backend-focused application that allows users to organize their books, track their reading progress, and manage their reading experience.
-
-## About
-
-Book Tracker is a platform designed for readers to organize their personal library, track their reading progress, review books, and discover new titles.
-
-The application allows users to manage their books and build a personalized reading experience.
+Book Tracker is a full-stack web application built with **FastAPI**, **PostgreSQL**, and **React + TypeScript** that lets readers organize their personal library, track reading progress and re-reads, write spoiler-aware reviews, customize reader profiles, and discover new books.
 
 ## Features
 
-### Implemented
+### Reading & Library Management
+- **Multi-provider catalog search & enrichment**: Search books through the free Open Library API, read full synopses before adding, and automatically fill missing metadata (authors, synopsis, covers, page counts, ISBN, publication year) with Google Books and Wikipedia (`es`/`en`) fallbacks.
+- **Personal library & reading statuses**: Add books with an initial status (`want_to_read`, `reading`, `finished`, `on_hold`, `dropped`), filter by status or re-reads, search within your collection, and sort by recent, title, author, progress, rating, or publication year.
+- **Progress, page counts & dates**: Track current page and completion percentage (100% automatically on finished books), update pages inline directly on reading cards, require/set edition `total_pages` for accurate pages-read tracking, and manage start/finish dates with validation.
+- **Re-reading workflow**: Start new re-read cycles on finished books (`POST /library/{entry_id}/reread`) without losing history, track cycle counts, and view active/past re-reads in a dedicated **Re-reading** tab.
+- **Large-library UX**: Workspace tabs (**My library**, **Re-reading**, **Discover**), **Grid / Compact List** view toggle (persisted in `localStorage`), pagination, and one-click **CSV export**.
 
-- User creation
-- Username and email validation
-- Password hashing
-- User data persistence with PostgreSQL
-- Login with JWT and authenticated-user resolution
-- Authenticated user profile and reading statistics (`GET /users/me`, `PATCH /users/me`)
-- Public reader profiles with privacy control (`GET /users/{username}`)
-- Book search and pre-add synopsis preview through the free Open Library API
-- Personal library with per-user reading status
-- Reading progress and start/completion dates
-- Book details and owner-managed reviews
-- Personalized book recommendations (`GET /recommendations`) based on ratings, favorite genre, and reading history
+### Social, Profiles & Discovery
+- **Reviews & ratings**: 1–5 star ratings and owner-managed reviews with spoiler protection (`contains_spoilers`).
+- **Reader profiles & reading stats**: Editable profile (`display_name`, `bio`, `favorite_genre`, annual reading goal, privacy toggle), reading statistics dashboard, and visitable public reader profiles (`GET /users/{username}`).
+- **Mixed recommendations**: Personalized recommendations (`GET /recommendations`) blending authors from your library/ratings with `"For you"` discovery picks.
+
+### Security, i18n & Operations
+- **Authentication & account security**: JWT login, direct `bcrypt` password hashing, password change endpoint (`POST /users/me/password`), and sign-out confirmation dialog.
+- **Bilingual UI & themes**: Instant **Spanish / English** (`ES` / `EN`) language toggle and **Light / Dark** editorial themes persisted in `localStorage`.
+- **Production hardening & CI**: Non-root multi-stage Docker images (`dev` and `prod` targets with unprivileged NGINX), production config validation, security headers, sliding-window rate limiting, and GitHub Actions CI.
 
 ## Technologies
 
-- Python
-- FastAPI
-- PostgreSQL
-- SQLAlchemy
-- Pydantic
-- Uvicorn
-- Alembic
-- React
-- TypeScript
-- Vite
-- Bootstrap 5
-- Docker & Docker Compose
-- Git
-- GitHub
+- **Backend**: Python 3.14, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, Alembic, Uvicorn, bcrypt, PyJWT
+- **Frontend**: React, TypeScript, Vite, Bootstrap 5, Vitest, React Testing Library, Oxlint
+- **Infrastructure & CI**: Docker, Docker Compose, NGINX (`nginx-unprivileged`), GitHub Actions
 
 ## Roadmap
 
-- [x] User creation
-- [x] Password hashing
-- [x] Username and email validation
-- [x] JWT authentication
-- [x] Authenticated user profile
-- [x] Open Library book search
-- [x] Personal library
-- [x] Reading status tracking
-- [x] Reading progress and completion dates
-- [x] Book details and reviews
-- [x] User profiles
-- [x] Recommendations
+- [x] User creation, validation & `bcrypt` password hashing
+- [x] JWT authentication & password change
+- [x] Editable user profiles, reading stats, annual goals & public profiles
+- [x] Open Library book search & pre-add synopsis previews
+- [x] Multi-provider metadata enrichment (Open Library, Google Books, Wikipedia)
+- [x] Personal library with status filtering, sorting, compact list view & pagination
+- [x] Reading progress, inline page updates, total-pages validation & reading dates
+- [x] Re-reading tracking & dedicated Re-reading workspace tab
+- [x] Book details & spoiler-aware reviews
+- [x] Personalized mixed recommendations
+- [x] Spanish / English i18n, Light / Dark themes & CSV export
+- [x] Automated backend unit/integration tests, frontend test suite & GitHub Actions CI
+- [x] Production Docker stack, rate limiting, security headers & deployment guide
 
 ## Project Status
 
-Under development.
+**v1 feature-complete** — ready for portfolio showcase, local use, and self-hosted or managed deployment.
 
-Current progress:
-
-- Backend architecture established
-- Database integration completed
-- User module implemented
-- User validation implemented
-- JWT login and authenticated-user dependency implemented
-- Authenticated user profile endpoint implemented
-- Open Library search and authenticated personal library endpoints implemented
-- Reading progress and start/completion dates implemented
-- Owner-scoped book details and reviews implemented
-- Editable user profiles, reading statistics, annual reading goals, and public reader profiles implemented
-- Personalized book recommendations implemented (`GET /recommendations`)
-- Initial API endpoints available
-- React frontend for authentication, book search, synopsis previews, personal library filtering/sorting, reading progress, reading dates, book details, reviews, user profiles, and recommendations implemented
-
-## Project structure
+## Project Structure
 
 ```text
-backend/           FastAPI application, dependencies, tests, and Alembic migrations
-frontend/          React, TypeScript, Vite, Bootstrap 5, and production NGINX config
-docs/              Deployment and operational guides
-compose.yaml       Development and integration-test Docker Compose services
-compose.prod.yaml  Production-style Docker Compose stack (non-root images, NGINX reverse proxy)
-.env.example       Template for local environment variables
-.env               Local configuration (not committed)
+.github/workflows/  GitHub Actions CI (backend unit, PostgreSQL integration, frontend, Docker)
+backend/            FastAPI application, routers, services, schemas, tests, and Alembic migrations
+frontend/           React, TypeScript, Vite, i18n, Vitest suite, and production NGINX config
+docs/               Deployment and operational guides
+compose.yaml        Development and integration-test Docker Compose services
+compose.prod.yaml   Production-style Docker Compose stack (non-root images, NGINX reverse proxy)
+.env.example        Template for local environment variables
+.env                Local configuration (not committed)
 ```
 
-## Run locally with Docker
+## Run Locally with Docker
 
-Docker Compose starts PostgreSQL, runs Alembic migrations in a dedicated
-`migrate` container, starts FastAPI once migrations succeed, and starts the
-React frontend once `GET /health` reports the API is ready. All application
-containers run as non-root users.
+Docker Compose starts PostgreSQL, runs Alembic migrations in a dedicated `migrate` container, starts FastAPI once migrations succeed, and starts the React frontend once `GET /health` reports the API is ready. All application containers run as non-root users.
 
-The root `.env` file is already present in this checkout and is ignored by Git.
-Keep your existing values; do not commit this file. For a fresh clone, create it
-once with `cp .env.example .env` and replace the example database password and
-secret key before starting the services.
+For a fresh clone, create `.env` once from the template and replace the example database password and secret key:
+
+```bash
+cp .env.example .env
+```
 
 From the repository root, run:
 
@@ -107,114 +76,62 @@ From the repository root, run:
 docker compose up --build
 ```
 
-The API is available at `http://localhost:8000`. FastAPI provides interactive
-API documentation (Swagger UI) at `http://localhost:8000/docs`.
-The React app is available at `http://localhost:5173`. Vite proxies API requests
-through the frontend origin to the API container, avoiding CORS issues during
-local development. Compose synchronizes frontend dependencies from the lockfile
-on startup so an existing `node_modules` volume also receives newly added packages.
-PostgreSQL is available to host tools at `localhost:5433` (override
-`DB_PUBLISH_PORT` in `.env` if that port is also in use); containers connect to
-it internally on port `5432`.
+- **Frontend (React + Vite)**: `http://localhost:5173` (proxies API requests to FastAPI to avoid CORS issues in development)
+- **Backend API (FastAPI)**: `http://localhost:8000`
+- **Interactive API Docs (Swagger UI)**: `http://localhost:8000/docs`
+- **PostgreSQL (host access)**: `localhost:5433` (override `DB_PUBLISH_PORT` in `.env` if needed; containers connect internally on port `5432`)
 
-To run in the background, use `docker compose up --build -d`; view API logs with
-`docker compose logs -f api`. Stop the services with `docker compose down`.
-PostgreSQL data persists in a Docker volume when the services are stopped.
+Useful commands:
+- Run in the background: `docker compose up --build -d`
+- Follow API logs: `docker compose logs -f api`
+- Stop services (data persists in the Docker volume): `docker compose down`
 
-To build and run the production-style stack (multi-stage `prod` targets with
-unprivileged NGINX serving the built React bundle and proxying `/api` to FastAPI,
-without exposing PostgreSQL or FastAPI directly):
+### Production-Style Local Stack
+
+Build and run the multi-stage `prod` targets (unprivileged NGINX serving the built React bundle and proxying `/api` to FastAPI, without exposing PostgreSQL or FastAPI directly):
 
 ```bash
 docker compose -f compose.prod.yaml up --build -d
 ```
 
-The production-style app is available at `http://localhost:8080` (override
-`APP_PORT` in `.env` if needed). In production (`APP_ENV=production`), FastAPI
-enforces a strong `SECRET_KEY` (32+ characters) and non-default `DB_PASSWORD`,
-adds security headers, and rate-limits authentication, signup, search,
-recommendations, and metadata enrichment.
+The production-style app is available at `http://localhost:8080` (override `APP_PORT` in `.env` if needed). When `APP_ENV=production`, FastAPI enforces a strong `SECRET_KEY` (32+ characters) and non-default `DB_PASSWORD`, adds security headers, and rate-limits authentication, signup, password changes, search, recommendations, and metadata enrichment.
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step guide to
-deploying with HTTPS on a VPS or managed PaaS.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step guide to deploying with HTTPS on a VPS or managed PaaS.
 
-To try the profile endpoint, create a user with `POST /users`, sign in with
-`POST /auth/login`, then call `GET /users/me` with the returned access token as a
-Bearer token. In `/docs`, click **Authorize** and enter the token to try the
-protected endpoints.
+## API Overview
 
-## Book search and personal library
+Authenticate by creating a user with `POST /users`, signing in with `POST /auth/login`, and sending the returned JWT as `Authorization: Bearer <token>` (or clicking **Authorize** in `/docs`).
 
-Book search uses the free Open Library Search API and does not require an API key.
-After signing in, search with `GET /books/search?q=the+hobbit` using the JWT
-Bearer token. Choose a result and send its `open_library_id` to `POST /library`
-with the same token. The backend verifies the work exists in Open Library and
-uses the provider's metadata.
+### Health & Users
+- `GET /health` — API and PostgreSQL readiness check.
+- `POST /users` — Register a new user (`201 Created`).
+- `POST /auth/login` — Sign in and receive a JWT access token.
+- `GET /users/me` / `PATCH /users/me` — Read or update your profile, annual goal, favorite genre, and privacy settings.
+- `POST /users/me/password` — Change your account password (`204 No Content`).
+- `GET /users/{username}` — View a public reader profile, reading stats, shelves, and recent reviews.
 
-```json
-{"open_library_id": "OL27482W"}
-```
+### Catalog, Enrichment & Recommendations
+- `GET /books/search?q=the+hobbit` — Search books via Open Library (with local catalog reuse).
+- `GET /books/{open_library_id}` — Preview work details, synopsis, subjects, and Book Tracker reviews before adding (with Google Books and Wikipedia fallbacks).
+- `GET /recommendations` — Personalized book recommendations (supports optional `limit`).
 
-Authenticated library endpoints:
+### Personal Library & Reviews
+- `POST /library` — Add an Open Library book (`{"open_library_id": "OL27482W", "status": "want_to_read", "total_pages": 310}`). Adding as `reading` sets today's start date; adding as `finished` sets today's finish date and 100% progress.
+- `GET /library` — List the signed-in user's books (supports optional `status`, `re_read`, `limit`, and `offset`).
+- `GET /library/{entry_id}` — Book details, authors, reading data, and reviews.
+- `PATCH /library/{entry_id}` — Update reading status (`want_to_read`, `reading`, `finished`, `on_hold`, `dropped`).
+- `PATCH /library/{entry_id}/progress` — Update `current_page` (and optional `total_pages`). Automatically starts reading if pending, on hold, or dropped.
+- `PATCH /library/{entry_id}/dates` — Manually adjust `start_date` and `finish_date` with status and future-date validation.
+- `POST /library/{entry_id}/reread` — Start a new re-read cycle on a finished book (increments `re_read_count`, resets page to `0`, and moves status to `reading`).
+- `POST /library/{entry_id}/enrich` — Fill missing metadata on an existing library entry using Open Library, Google Books, and Wikipedia.
+- `DELETE /library/{entry_id}` — Remove a book from your library without deleting the shared catalog record.
+- `GET /books/{book_id}/reviews` — List catalog reviews (supports optional `limit` and `offset`).
+- `POST /books/{book_id}/reviews` — Create a review (rating 1–5, comment, or both, plus optional `contains_spoilers`).
+- `PUT /books/{book_id}/reviews/{review_id}` / `DELETE /books/{book_id}/reviews/{review_id}` — Edit or delete your own review.
 
-- `GET /books/{open_library_id}` returns a preview of an Open Library work
-  (including its synopsis, subjects, metadata, and any existing reviews in
-  Book Tracker) before adding it to your library, enriching missing fields via
-  Google Books and Wikipedia when needed.
-- `POST /library/{entry_id}/enrich` completes missing metadata (authors,
-  synopsis, cover, pages, ISBN, publication year) on an existing library book
-  using Open Library, Google Books, and Wikipedia fallbacks.
-- `GET /recommendations` returns personalized Open Library book recommendations
-  (supports optional `limit` query parameter) based on your highly rated
-  authors, favorite genre, and active library, excluding books you already own.
-- `POST /library` adds a book with optional initial `status` (defaults to
-  `want_to_read`). Adding as `reading` sets today's start date; adding as
-  `finished` records today's finish date and sets `current_page` to 100% of
-  known total pages.
-- `GET /library` lists the signed-in user's books (supports optional `status`,
-  `limit`, and `offset` query parameters).
-- `GET /library/{entry_id}` returns the book, authors, reading data, and reviews.
-- `PATCH /library/{entry_id}` updates a reading status, for example
-  `{"status": "reading"}`. Supported statuses are `want_to_read`, `reading`,
-  `finished`, `dropped`, and `on_hold`.
-- `PATCH /library/{entry_id}/progress` updates the current page, for example
-  `{"current_page": 42}`. Page numbers cannot be negative or exceed the known
-  total page count. Progress starts reading automatically when the book is
-  pending, on hold, or dropped.
-- `PATCH /library/{entry_id}/dates` allows manual corrections. Send both
-  `start_date` and `finish_date` (either can be `null`); future dates, an end
-  before the start, or dates inconsistent with the status are rejected.
-- Starting after `want_to_read` or `dropped` records today's start date.
-  Resuming from `on_hold` preserves the previous start date. Finishing preserves
-  the start date and records today's finish date. Returning to pending clears
-  both dates.
-- `DELETE /library/{entry_id}` removes a book from that user's library without
-  deleting the shared catalog record.
-- `GET /books/{book_id}/reviews` lists reviews for the catalog book (supports
-  optional `limit` and `offset` query parameters).
-- `POST /books/{book_id}/reviews` creates one review per user/book; it must
-  contain a rating from 1 to 5, a comment, or both.
-- `PUT /books/{book_id}/reviews/{review_id}` replaces the user's own review;
-  `DELETE` on the same path removes it. Other users' reviews cannot be changed.
-  Reviews remain attached to the shared catalog book if someone removes it from
-  their personal library.
+## Running Tests & Quality Checks
 
-The frontend lives under `frontend/` and uses React, TypeScript, Vite, Bootstrap
-5 for its responsive grid, and npm.
-For local development outside Docker, use Node.js 24 LTS, then run `npm ci`
-and `npm run dev` from that directory.
-
-Review example:
-
-```json
-{
-  "rating": 5,
-  "content": "A great book.",
-  "contains_spoilers": false
-}
-```
-
-The backend unit tests use SQLite and do not need Docker:
+### Backend Unit Tests (SQLite, no Docker required)
 
 ```bash
 cd backend
@@ -222,10 +139,9 @@ DB_USER=test DB_PASSWORD=test DB_HOST=localhost DB_PORT=5432 DB_NAME=test \
   SECRET_KEY=test ../venv/bin/python -m unittest discover -s tests -v
 ```
 
-PostgreSQL integration tests use a separate Compose project and a temporary,
-private database (no host port and no persistent volume). They apply Alembic
-migrations, verify that existing statuses/dates/reviews survive the schema
-upgrade, then test library/review behavior and PostgreSQL constraints:
+### Backend PostgreSQL Integration Tests
+
+Uses an isolated Compose project and temporary database to apply Alembic migrations and verify constraints and end-to-end library/review behavior:
 
 ```bash
 docker compose -p book-tracker-integration --profile integration up \
@@ -234,7 +150,14 @@ docker compose -p book-tracker-integration --profile integration down \
   --volumes --remove-orphans
 ```
 
-The separate project name ensures the test command does not stop or reuse the
-development database. Use the same `down` command to clean up if the test run
-is interrupted. Rebuild the API image after changing backend dependencies;
-application code is mounted into the development container.
+### Frontend Tests, Lint & Build (Node.js 24 LTS)
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run lint
+npm run build
+```
+
+All four suites (backend unit tests, PostgreSQL integration tests, frontend lint/tests/build, and Docker Compose/image validation) also run automatically in GitHub Actions via [.github/workflows/ci.yml](.github/workflows/ci.yml).

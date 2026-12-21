@@ -78,6 +78,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Run frontend tests
+        run: npm test
+
       - name: Typecheck and build
         run: npm run build
 

@@ -37,4 +37,5 @@ backend URL. The proxy also avoids browser CORS checks during local development.
 ```bash
 npm run build
 npm run lint
+npm test
 ```

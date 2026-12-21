@@ -283,6 +283,32 @@ export interface CommunityReaderItem {
   currently_reading_title: string | null
 }
 
+export interface CommunityReadingItem {
+  entry_id: number
+  username: string
+  display_name: string | null
+  current_page: number
+  total_pages: number | null
+  re_read_count: number
+  book_id: number
+  open_library_id: string | null
+  book_title: string
+  book_authors: string[]
+  book_cover_url: string | null
+  book_publication_year: number | null
+}
+
+export type CommunityBrowseSection = 'readers' | 'books' | 'reviews' | 'reading'
+
+export interface CommunityBrowseResponse {
+  section: CommunityBrowseSection
+  total: number
+  books: CommunityBookItem[]
+  readers: CommunityReaderItem[]
+  reviews: CommunityReviewItem[]
+  reading_now: CommunityReadingItem[]
+}
+
 export interface CommunityOverview {
   stats: CommunityStats
   top_rated_books: CommunityBookItem[]

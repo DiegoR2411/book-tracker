@@ -160,6 +160,29 @@ class CommunityServiceTests(unittest.TestCase):
         self.assertEqual(overview.readers[0].reviews_count, 1)
         self.assertEqual(overview.readers[0].currently_reading_title, "Dune")
 
+        # Browse all four interactive sections + search filtering + privacy enforcement
+        books_all = self.service.browse(self.db, section="books")
+        self.assertEqual(books_all.total, 2)
+        self.assertEqual({b.title for b in books_all.books}, {"Dune", "The Hobbit"})
+
+        books_filtered = self.service.browse(self.db, section="books", query="tolkien")
+        self.assertEqual(books_filtered.total, 1)
+        self.assertEqual(books_filtered.books[0].title, "The Hobbit")
+
+        readers_filtered = self.service.browse(self.db, section="readers", query="sci-fi")
+        self.assertEqual(readers_filtered.total, 1)
+        self.assertEqual(readers_filtered.readers[0].username, "alice")
+
+        reviews_browse = self.service.browse(self.db, section="reviews")
+        self.assertEqual(reviews_browse.total, 1)
+        self.assertEqual(reviews_browse.reviews[0].username, "alice")
+
+        reading_browse = self.service.browse(self.db, section="reading")
+        self.assertEqual(reading_browse.total, 1)
+        self.assertEqual(reading_browse.reading_now[0].username, "alice")
+        self.assertEqual(reading_browse.reading_now[0].book_title, "Dune")
+        self.assertEqual(reading_browse.reading_now[0].current_page, 100)
+
 
 if __name__ == "__main__":
     unittest.main()

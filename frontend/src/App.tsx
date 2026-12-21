@@ -569,6 +569,7 @@ function App() {
           />
 
           <CommunitySection
+            token={token}
             overview={communityOverview}
             loading={communityLoading}
             error={communityError}

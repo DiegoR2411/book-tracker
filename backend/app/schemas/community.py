@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CommunityStatsResponse(BaseModel):
@@ -49,6 +50,33 @@ class CommunityReaderItem(BaseModel):
     finished_count: int
     reviews_count: int
     currently_reading_title: str | None
+
+
+class CommunityReadingItem(BaseModel):
+    entry_id: int
+    username: str
+    display_name: str | None
+    current_page: int
+    total_pages: int | None
+    re_read_count: int
+    book_id: int
+    open_library_id: str | None
+    book_title: str
+    book_authors: list[str]
+    book_cover_url: str | None
+    book_publication_year: int | None
+
+
+CommunityBrowseSection = Literal["readers", "books", "reviews", "reading"]
+
+
+class CommunityBrowseResponse(BaseModel):
+    section: CommunityBrowseSection
+    total: int
+    books: list[CommunityBookItem] = Field(default_factory=list)
+    readers: list[CommunityReaderItem] = Field(default_factory=list)
+    reviews: list[CommunityReviewItem] = Field(default_factory=list)
+    reading_now: list[CommunityReadingItem] = Field(default_factory=list)
 
 
 class CommunityOverviewResponse(BaseModel):

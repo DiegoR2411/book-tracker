@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommunityOverview } from '../types/api'
 import { CommunitySection } from './CommunitySection'
 
@@ -72,6 +72,10 @@ const sampleOverview: CommunityOverview = {
 }
 
 describe('CommunitySection', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('renders global ratings, spoiler-gated reviews, and interactive reader discovery', async () => {
     const user = userEvent.setup()
     const onPreviewBook = vi.fn()
@@ -130,5 +134,62 @@ describe('CommunitySection', () => {
     // Click reader card in Active Readers list
     await user.click(screen.getByRole('button', { name: /Fantasy and classics/i }))
     expect(onViewUserProfile).toHaveBeenCalledWith('alice')
+  })
+
+  it('opens an interactive catalog explorer when clicking a community stat card', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          section: 'books',
+          total: 1,
+          books: [
+            {
+              book_id: 99,
+              open_library_id: 'OL99W',
+              title: 'El extranjero',
+              author_names: ['Albert Camus'],
+              cover_url: null,
+              publication_year: 1942,
+              total_pages: 150,
+              average_rating: 4.7,
+              review_count: 3,
+              readers_count: 6,
+            },
+          ],
+          readers: [],
+          reviews: [],
+          reading_now: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    render(
+      <CommunitySection
+        token="jwt-token"
+        overview={sampleOverview}
+        loading={false}
+        error=""
+        currentUsername="diego"
+        entryIdByOpenLibraryId={new Map()}
+        busy={false}
+        onRefresh={vi.fn()}
+        onPreviewBook={vi.fn()}
+        onAddBook={vi.fn()}
+        onOpenLibraryEntry={vi.fn()}
+        onViewUserProfile={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Libros en catálogo/i }))
+    await waitFor(() => {
+      expect(screen.getByText('El extranjero')).toBeInTheDocument()
+    })
+    expect(screen.getByText('1 de 1')).toBeInTheDocument()
+
+    // Clicking the close button dismisses the explorer panel
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByText('El extranjero')).not.toBeInTheDocument()
   })
 })

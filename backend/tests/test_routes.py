@@ -30,6 +30,7 @@ class RouteContractTests(unittest.TestCase):
             ("GET", "/books/search"),
             ("GET", "/books/{open_library_id}"),
             ("GET", "/community"),
+            ("GET", "/community/browse"),
             ("GET", "/library"),
             ("POST", "/library"),
             ("GET", "/library/{entry_id}"),

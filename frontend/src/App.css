@@ -243,6 +243,9 @@
 .detail-hero-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .preview-add-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .add-status-modal { max-width: 480px; }
+.confirm-modal { max-width: 420px; }
+.confirm-modal-title { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 500; color: var(--ink); }
+.confirm-modal-text { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .add-status-book { display: flex; gap: 14px; align-items: center; }
 .add-status-book .book-cover { flex: 0 0 56px; width: 56px; height: 82px; }
 .add-status-book-info { min-width: 0; }

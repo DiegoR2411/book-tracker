@@ -3,6 +3,7 @@ export type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' 
 export type StatusFilter = 'all' | ReadingStatus | 'rereads'
 export type LibrarySort = 'recent' | 'title' | 'author' | 'progress' | 'rating' | 'year'
 export type LibraryViewMode = 'grid' | 'compact'
+export type AppPage = 'community' | 'library'
 export type WorkspaceTab = 'home' | 'library' | 'rereads' | 'discover'
 export type ApiStatus = 'checking' | 'online' | 'offline'
 export type Theme = 'light' | 'dark'
@@ -203,6 +204,62 @@ export interface RecommendationItem {
 export interface RecommendationsResponse {
   based_on: string[]
   recommendations: RecommendationItem[]
+}
+
+export interface CommunityStats {
+  total_readers: number
+  total_books: number
+  total_reviews: number
+  currently_reading_now: number
+}
+
+export interface CommunityBookItem {
+  book_id: number
+  open_library_id: string | null
+  title: string
+  author_names: string[]
+  cover_url: string | null
+  publication_year: number | null
+  total_pages: number | null
+  average_rating: number | null
+  review_count: number
+  readers_count: number
+}
+
+export interface CommunityReviewItem {
+  id: number
+  rating: number | null
+  content: string | null
+  contains_spoilers: boolean
+  created_at: string
+  username: string
+  display_name: string | null
+  book_id: number
+  open_library_id: string | null
+  book_title: string
+  book_authors: string[]
+  book_cover_url: string | null
+  book_publication_year: number | null
+  book_total_pages: number | null
+}
+
+export interface CommunityReaderItem {
+  username: string
+  display_name: string | null
+  bio: string | null
+  favorite_genre: string | null
+  books_count: number
+  finished_count: number
+  reviews_count: number
+  currently_reading_title: string | null
+}
+
+export interface CommunityOverview {
+  stats: CommunityStats
+  top_rated_books: CommunityBookItem[]
+  popular_books: CommunityBookItem[]
+  recent_reviews: CommunityReviewItem[]
+  readers: CommunityReaderItem[]
 }
 
 export const statusLabels: Record<ReadingStatus, string> = {

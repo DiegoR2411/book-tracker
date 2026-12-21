@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { getCurrentUser, loginUser, registerUser } from './api/auth'
 import { checkApiHealth } from './api/client'
+import { getCommunityOverview } from './api/community'
 import {
   addLibraryBook,
   listLibraryEntries,
@@ -16,6 +17,7 @@ import { AddBookStatusModal } from './components/AddBookStatusModal'
 import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
 import { BookPreviewModal } from './components/BookPreviewModal'
+import { CommunitySection } from './components/CommunitySection'
 import { Header } from './components/Header'
 import { HomeSection } from './components/HomeSection'
 import { LibraryGrid } from './components/LibraryGrid'
@@ -27,7 +29,9 @@ import { SearchResults } from './components/SearchResults'
 import { useI18n } from './i18n/useI18n'
 import type {
   ApiStatus,
+  AppPage,
   AuthMode,
+  CommunityOverview,
   LibraryEntry,
   LibrarySort,
   OpenLibraryBook,
@@ -59,6 +63,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
+  const [activePage, setActivePage] = useState<AppPage>('community')
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('home')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
@@ -70,6 +75,13 @@ function App() {
     Boolean(localStorage.getItem('book-tracker-token')),
   )
   const [recommendationsError, setRecommendationsError] = useState('')
+  const [communityOverview, setCommunityOverview] = useState<CommunityOverview | null>(
+    null,
+  )
+  const [communityLoading, setCommunityLoading] = useState(() =>
+    Boolean(localStorage.getItem('book-tracker-token')),
+  )
+  const [communityError, setCommunityError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -126,6 +138,22 @@ function App() {
         if (active) setRecommendationsLoading(false)
       })
 
+    getCommunityOverview(token, 6)
+      .then((overview) => {
+        if (!active) return
+        setCommunityOverview(overview)
+        setCommunityError('')
+      })
+      .catch((cause: unknown) => {
+        if (!active) return
+        setCommunityError(
+          cause instanceof Error ? cause.message : t('community.loadError'),
+        )
+      })
+      .finally(() => {
+        if (active) setCommunityLoading(false)
+      })
+
     return () => {
       active = false
     }
@@ -144,6 +172,7 @@ function App() {
       const session = await loginUser({ email, password })
       localStorage.setItem('book-tracker-token', session.access_token)
       setRecommendationsLoading(true)
+      setCommunityLoading(true)
       setToken(session.access_token)
       setPassword('')
     } catch (cause) {
@@ -164,7 +193,7 @@ function App() {
       setResults(response.results)
       if (response.results.length === 0) {
         setNotice(t('feedback.searchEmpty'))
-      } else {
+      } else if (activePage === 'library') {
         setActiveTab('discover')
       }
     } catch (cause) {
@@ -294,6 +323,22 @@ function App() {
     }
   }
 
+  async function refreshCommunity() {
+    if (!token) return
+    setCommunityLoading(true)
+    setCommunityError('')
+    try {
+      const overview = await getCommunityOverview(token, 6)
+      setCommunityOverview(overview)
+    } catch (cause) {
+      setCommunityError(
+        cause instanceof Error ? cause.message : t('community.loadError'),
+      )
+    } finally {
+      setCommunityLoading(false)
+    }
+  }
+
   function signOut() {
     localStorage.removeItem('book-tracker-token')
     setUser(null)
@@ -304,6 +349,9 @@ function App() {
     setRecommendationsBasedOn([])
     setRecommendationsLoading(false)
     setRecommendationsError('')
+    setCommunityOverview(null)
+    setCommunityLoading(false)
+    setCommunityError('')
     setSelectedEntryId(null)
     setPreviewBook(null)
     setPendingAddBook(null)
@@ -311,6 +359,7 @@ function App() {
     setStatusFilter('all')
     setLibraryQuery('')
     setSortBy('recent')
+    setActivePage('community')
     setActiveTab('home')
     setError('')
     setNotice('')
@@ -384,18 +433,23 @@ function App() {
         apiStatus={apiStatus}
         theme={theme}
         user={user}
+        activePage={activePage}
+        libraryCount={library.length}
+        onNavigatePage={setActivePage}
         onToggleTheme={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
         onOpenProfile={() => setProfileTarget({ mode: 'me' })}
         onSignOut={signOut}
       />
 
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">BOOK TRACKER</span>
-          <h1>{t('hero.title')}</h1>
-          <p>{t('hero.subtitle')}</p>
-        </div>
-      </section>
+      {!token && (
+        <section className="hero">
+          <div className="hero-copy">
+            <span className="eyebrow">BOOK TRACKER</span>
+            <h1>{t('hero.title')}</h1>
+            <p>{t('hero.subtitle')}</p>
+          </div>
+        </section>
+      )}
 
       {(error || notice) && (
         <div className={`feedback ${error ? 'feedback-error' : 'feedback-success'}`} role="status">
@@ -425,6 +479,56 @@ function App() {
           onPasswordChange={setPassword}
           onSubmit={handleAuth}
         />
+      ) : activePage === 'community' ? (
+        <section className="community-page">
+          <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
+            <span className="search-icon col-auto" aria-hidden="true">⌕</span>
+            <div className="col">
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                minLength={2}
+                maxLength={100}
+                placeholder={t('library.searchPlaceholder')}
+                aria-label={t('library.searchAria')}
+                required
+              />
+            </div>
+            <button
+              className="primary-button col-12 col-sm-auto"
+              disabled={busy || query.trim().length < 2}
+            >
+              {busy ? t('library.searching') : t('library.exploreBooks')}{' '}
+              <span aria-hidden="true">→</span>
+            </button>
+          </form>
+
+          <SearchResults
+            results={results}
+            existingOpenLibraryIds={existingOpenLibraryIds}
+            busy={busy}
+            onPreviewBook={(book) => setPreviewBook(book)}
+            onAddBook={(book) => setPendingAddBook(book)}
+            onClear={() => setResults([])}
+          />
+
+          <CommunitySection
+            overview={communityOverview}
+            loading={communityLoading}
+            error={communityError}
+            currentUsername={user?.username ?? null}
+            entryIdByOpenLibraryId={entryIdByOpenLibraryId}
+            busy={busy}
+            onRefresh={refreshCommunity}
+            onPreviewBook={(book) => setPreviewBook(book)}
+            onAddBook={(book) => setPendingAddBook(book)}
+            onOpenLibraryEntry={(entryId) => setSelectedEntryId(entryId)}
+            onViewUserProfile={(targetUsername) =>
+              setProfileTarget({ mode: 'public', username: targetUsername })
+            }
+            onGoToLibrary={() => setActivePage('library')}
+          />
+        </section>
       ) : (
         <section className="library-section">
           <div className="section-heading">

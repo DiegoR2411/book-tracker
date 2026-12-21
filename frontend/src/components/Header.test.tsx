@@ -58,4 +58,29 @@ describe('Header', () => {
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
+
+  it('switches between Explore (Community) and My library top-level pages', async () => {
+    const user = userEvent.setup()
+    const onNavigatePage = vi.fn()
+
+    render(
+      <Header
+        apiStatus="online"
+        theme="light"
+        user={sampleUser}
+        activePage="community"
+        libraryCount={5}
+        onNavigatePage={onNavigatePage}
+        onToggleTheme={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Mi biblioteca/i }))
+    expect(onNavigatePage).toHaveBeenCalledWith('library')
+
+    await user.click(screen.getByRole('button', { name: 'Explorar' }))
+    expect(onNavigatePage).toHaveBeenCalledWith('community')
+  })
 })

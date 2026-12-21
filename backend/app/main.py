@@ -9,7 +9,15 @@ import app.models
 from app.core.config import settings
 from app.database.session import get_db
 from app.exceptions.handlers import register_exception_handlers
-from app.routers import auth, books, library, recommendations, reviews, users
+from app.routers import (
+    auth,
+    books,
+    community,
+    library,
+    recommendations,
+    reviews,
+    users,
+)
 
 app = FastAPI(
     title="Book Tracker API",
@@ -42,6 +50,7 @@ register_exception_handlers(app)
 
 app.include_router(auth.router)
 app.include_router(books.router)
+app.include_router(community.router)
 app.include_router(library.router)
 app.include_router(recommendations.router)
 app.include_router(reviews.router)

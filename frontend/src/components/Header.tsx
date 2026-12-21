@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/useI18n'
-import type { ApiStatus, Theme, UserProfile } from '../types/api'
+import type { ApiStatus, AppPage, Theme, UserProfile } from '../types/api'
 
 interface HeaderProps {
   apiStatus: ApiStatus
   theme: Theme
   user: UserProfile | null
+  activePage?: AppPage
+  libraryCount?: number
+  onNavigatePage?: (page: AppPage) => void
   onToggleTheme: () => void
   onOpenProfile: () => void
   onSignOut: () => void
@@ -15,6 +18,9 @@ export function Header({
   apiStatus,
   theme,
   user,
+  activePage = 'community',
+  libraryCount,
+  onNavigatePage,
   onToggleTheme,
   onOpenProfile,
   onSignOut,
@@ -35,11 +41,46 @@ export function Header({
 
   return (
     <>
-      <header className="topbar d-flex flex-column flex-sm-row">
-        <a className="brand" href="/" aria-label={t('header.homeAria')}>
-          <span className="brand-mark">B</span>
-          <span>BookTracker</span>
-        </a>
+      <header className="topbar d-flex flex-column flex-md-row">
+        <div className="topbar-left">
+          <a
+            className="brand"
+            href="/"
+            aria-label={t('header.homeAria')}
+            onClick={(event) => {
+              if (user && onNavigatePage) {
+                event.preventDefault()
+                onNavigatePage('community')
+              }
+            }}
+          >
+            <span className="brand-mark">B</span>
+            <span>BookTracker</span>
+          </a>
+          {user && onNavigatePage && (
+            <nav className="topbar-nav" aria-label={t('nav.aria')}>
+              <button
+                type="button"
+                className={`topbar-nav-button ${activePage === 'community' ? 'active' : ''}`}
+                aria-current={activePage === 'community' ? 'page' : undefined}
+                onClick={() => onNavigatePage('community')}
+              >
+                {t('nav.community')}
+              </button>
+              <button
+                type="button"
+                className={`topbar-nav-button ${activePage === 'library' ? 'active' : ''}`}
+                aria-current={activePage === 'library' ? 'page' : undefined}
+                onClick={() => onNavigatePage('library')}
+              >
+                <span>{t('nav.library')}</span>
+                {libraryCount !== undefined && (
+                  <span className="topbar-nav-count">{libraryCount}</span>
+                )}
+              </button>
+            </nav>
+          )}
+        </div>
         <div className="topbar-right">
           <span className={`api-status api-${apiStatus}`} role="status">
             <i />

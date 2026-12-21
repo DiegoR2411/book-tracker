@@ -12,6 +12,7 @@ from app.exceptions.books import (
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
+    TotalPagesRequiredError,
 )
 from app.models.book import Book
 from app.models.library import Library
@@ -480,6 +481,65 @@ class LibraryServiceTests(unittest.TestCase):
         self.assertEqual(reading.current_page, 0)
         self.assertIsNotNone(reading.start_date)
         self.assertIsNone(reading.finish_date)
+
+    def test_progress_requires_total_pages_and_allows_setting_missing_total_pages(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL902W",
+                title="Unknown Length Book",
+                total_pages=None,
+            ),
+        )
+
+        with self.assertRaises(TotalPagesRequiredError):
+            self.service.update_progress(self.db, self.user, entry.id, 50)
+
+        with self.assertRaises(ReadingProgressOutOfRangeError):
+            self.service.update_progress(
+                self.db,
+                self.user,
+                entry.id,
+                500,
+                total_pages=200,
+            )
+
+        updated = self.service.update_progress(
+            self.db,
+            self.user,
+            entry.id,
+            50,
+            total_pages=200,
+        )
+        self.assertEqual(updated.book.total_pages, 200)
+        self.assertEqual(updated.current_page, 50)
+        self.assertEqual(updated.status, ReadingStatus.READING)
+
+    def test_setting_total_pages_on_finished_book_keeps_it_finished_at_100_percent(self):
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL903W",
+                title="Finished Without Pages",
+                total_pages=None,
+            ),
+            status=ReadingStatus.FINISHED,
+        )
+        self.assertEqual(entry.current_page, 0)
+
+        completed = self.service.update_progress(
+            self.db,
+            self.user,
+            entry.id,
+            200,
+            total_pages=200,
+        )
+        self.assertEqual(completed.status, ReadingStatus.FINISHED)
+        self.assertEqual(completed.book.total_pages, 200)
+        self.assertEqual(completed.current_page, 200)
+        self.assertEqual(completed.re_read_count, 0)
 
 
 if __name__ == "__main__":

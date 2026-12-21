@@ -22,5 +22,9 @@ class ReadingProgressOutOfRangeError(Exception):
     pass
 
 
+class TotalPagesRequiredError(Exception):
+    pass
+
+
 class ReadingDatesInconsistentError(Exception):
     pass

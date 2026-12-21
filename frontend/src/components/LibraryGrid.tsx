@@ -214,6 +214,16 @@ export function LibraryGrid({
                       </div>
                     )}
 
+                    {totalPages === null && (
+                      <button
+                        type="button"
+                        className="missing-pages-hint"
+                        onClick={() => onSelectEntry(entry)}
+                      >
+                        Sin total de páginas · añadir
+                      </button>
+                    )}
+
                     {(entry.start_date || entry.finish_date) && (
                       <div className="card-dates">
                         {entry.start_date && <span>Inicio: {entry.start_date}</span>}

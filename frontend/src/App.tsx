@@ -166,13 +166,14 @@ function App() {
   async function addBook(
     book: OpenLibraryBook,
     status: ReadingStatus = 'want_to_read',
+    totalPages?: number | null,
   ) {
     if (!token) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      await addLibraryBook(book.open_library_id, token, status)
+      await addLibraryBook(book.open_library_id, token, status, totalPages)
       const entries = await listLibraryEntries(token)
       setLibrary(entries)
       setPendingAddBook(null)

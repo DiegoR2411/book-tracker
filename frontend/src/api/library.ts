@@ -48,12 +48,21 @@ export function addLibraryBook(
   openLibraryId: string,
   token: string,
   status: ReadingStatus = 'want_to_read',
+  totalPages?: number | null,
 ): Promise<LibraryEntry> {
+  const payload: {
+    open_library_id: string
+    status: ReadingStatus
+    total_pages?: number
+  } = { open_library_id: openLibraryId, status }
+  if (totalPages !== undefined && totalPages !== null) {
+    payload.total_pages = totalPages
+  }
   return apiRequest<LibraryEntry>(
     '/library',
     {
       method: 'POST',
-      body: JSON.stringify({ open_library_id: openLibraryId, status }),
+      body: JSON.stringify(payload),
     },
     token,
   )
@@ -78,12 +87,19 @@ export function updateLibraryProgress(
   entryId: number,
   currentPage: number,
   token: string,
+  totalPages?: number | null,
 ): Promise<LibraryEntry> {
+  const payload: { current_page: number; total_pages?: number } = {
+    current_page: currentPage,
+  }
+  if (totalPages !== undefined && totalPages !== null) {
+    payload.total_pages = totalPages
+  }
   return apiRequest<LibraryEntry>(
     `/library/${entryId}/progress`,
     {
       method: 'PATCH',
-      body: JSON.stringify({ current_page: currentPage }),
+      body: JSON.stringify(payload),
     },
     token,
   )

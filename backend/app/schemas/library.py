@@ -12,6 +12,7 @@ class AddLibraryBookRequest(BaseModel):
 
     open_library_id: OpenLibraryId
     status: ReadingStatus = ReadingStatus.WANT_TO_READ
+    total_pages: int | None = Field(default=None, ge=1, le=100_000)
 
 
 class LibraryEntryResponse(BaseModel):
@@ -39,7 +40,8 @@ class UpdateReadingStatusRequest(BaseModel):
 class UpdateReadingProgressRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    current_page: int = Field(ge=0, le=1_000_000)
+    current_page: int = Field(ge=0, le=100_000)
+    total_pages: int | None = Field(default=None, ge=1, le=100_000)
 
 
 class UpdateReadingDatesRequest(BaseModel):

@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 import json
 import re
+from statistics import median
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -10,10 +11,12 @@ from app.exceptions.books import (
     BookCatalogUnavailableError,
     CatalogBookNotFoundError,
 )
+from app.integrations.wikipedia import _fold_accents, normalize_search_title
 from app.schemas.books import OpenLibraryBook
 
 SEARCH_URL = "https://openlibrary.org/search.json"
 WORK_URL_TEMPLATE = "https://openlibrary.org/works/{open_library_id}.json"
+EDITIONS_URL_TEMPLATE = "https://openlibrary.org/works/{open_library_id}/editions.json?limit=10"
 AUTHOR_URL_TEMPLATE = "https://openlibrary.org/authors/{author_id}.json"
 SEARCH_FIELDS = (
     "key,title,author_name,first_publish_year,cover_i,isbn,language,"
@@ -34,6 +37,7 @@ class WorkDetails:
     description: str | None
     subjects: list[str]
     author_names: list[str] = field(default_factory=list)
+    total_pages: int | None = None
 
 
 def _fetch_json(url: str) -> dict:
@@ -90,16 +94,19 @@ def get_book(open_library_id: str) -> OpenLibraryBook:
 def get_work_details(
     open_library_id: str,
     resolve_authors: bool = False,
+    resolve_pages: bool = False,
 ) -> WorkDetails:
     url = WORK_URL_TEMPLATE.format(open_library_id=open_library_id)
     payload = _fetch_json(url)
     author_names = (
         _resolve_work_authors(payload.get("authors")) if resolve_authors else []
     )
+    total_pages = _resolve_edition_pages(open_library_id) if resolve_pages else None
     return WorkDetails(
         description=_parse_description(payload.get("description")),
         subjects=_parse_subjects(payload.get("subjects")),
         author_names=author_names,
+        total_pages=total_pages,
     )
 
 
@@ -109,6 +116,7 @@ def get_book_with_details(open_library_id: str) -> tuple[OpenLibraryBook, list[s
         details = get_work_details(
             open_library_id,
             resolve_authors=not book.author_names,
+            resolve_pages=book.total_pages is None,
         )
     except (BookCatalogTimeoutError, BookCatalogUnavailableError, CatalogBookNotFoundError):
         return book, []
@@ -118,11 +126,86 @@ def get_book_with_details(open_library_id: str) -> tuple[OpenLibraryBook, list[s
         updates["description"] = details.description
     if not book.author_names and details.author_names:
         updates["author_names"] = details.author_names
+    if book.total_pages is None and details.total_pages is not None:
+        updates["total_pages"] = details.total_pages
+
+    if book.total_pages is None and "total_pages" not in updates:
+        sibling_pages = find_sibling_work_pages(
+            book.title,
+            list(updates.get("author_names") or book.author_names),
+        )
+        if sibling_pages is not None:
+            updates["total_pages"] = sibling_pages
 
     if not updates:
         return book, details.subjects
 
     return book.model_copy(update=updates), details.subjects
+
+
+def _resolve_edition_pages(open_library_id: str) -> int | None:
+    try:
+        payload = _fetch_json(
+            EDITIONS_URL_TEMPLATE.format(open_library_id=open_library_id)
+        )
+    except (
+        BookCatalogTimeoutError,
+        BookCatalogUnavailableError,
+        CatalogBookNotFoundError,
+    ):
+        return None
+
+    entries = payload.get("entries")
+    if not isinstance(entries, list):
+        return None
+
+    pages = [
+        entry["number_of_pages"]
+        for entry in entries
+        if isinstance(entry, dict)
+        and isinstance(entry.get("number_of_pages"), int)
+        and not isinstance(entry.get("number_of_pages"), bool)
+        and 1 <= entry["number_of_pages"] <= 100_000
+    ]
+    if not pages:
+        return None
+    return int(round(median(pages)))
+
+
+def find_sibling_work_pages(
+    title: str,
+    author_names: list[str] | None = None,
+) -> int | None:
+    cleaned_title = normalize_search_title(title)
+    if len(cleaned_title) < 2:
+        return None
+
+    try:
+        candidates = search_books(cleaned_title, limit=5)
+    except (
+        BookCatalogTimeoutError,
+        BookCatalogUnavailableError,
+        CatalogBookNotFoundError,
+    ):
+        return None
+
+    author_surnames = {
+        _fold_accents(part.strip(".,"))
+        for name in (author_names or [])
+        for part in name.split()[-1:]
+        if len(part.strip(".,")) >= 3
+    }
+
+    for candidate in candidates:
+        if candidate.total_pages is None:
+            continue
+        if author_surnames and candidate.author_names:
+            candidate_authors = _fold_accents(" ".join(candidate.author_names))
+            if not any(surname in candidate_authors for surname in author_surnames):
+                continue
+        return candidate.total_pages
+
+    return None
 
 
 def _resolve_work_authors(raw_authors: object) -> list[str]:

@@ -67,6 +67,7 @@ def add_book_to_library(
         request.open_library_id,
         lambda open_library_id: get_enriched_open_library_book(open_library_id)[0],
         status=request.status,
+        total_pages=request.total_pages,
     )
 
 
@@ -94,6 +95,7 @@ def update_library_progress(
         current_user,
         entry_id,
         request.current_page,
+        total_pages=request.total_pages,
     )
 
 

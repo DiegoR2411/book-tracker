@@ -10,6 +10,7 @@ from app.exceptions.books import (
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
+    TotalPagesRequiredError,
 )
 from app.exceptions.reviews import ReviewAlreadyExistsError, ReviewNotFoundError
 from app.exceptions.users import (
@@ -119,6 +120,18 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"detail": "Current page cannot exceed the book's total pages"},
+        )
+
+    @app.exception_handler(TotalPagesRequiredError)
+    async def total_pages_required_handler(
+        request: Request,
+        exc: TotalPagesRequiredError,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={
+                "detail": "Set the book's total pages before updating reading progress"
+            },
         )
 
     @app.exception_handler(ReadingDatesInconsistentError)

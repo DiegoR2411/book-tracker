@@ -63,6 +63,7 @@ export function BookDetailModal({
   const [notice, setNotice] = useState('')
 
   const [pageInput, setPageInput] = useState('0')
+  const [totalPagesInput, setTotalPagesInput] = useState('')
   const [startDateInput, setStartDateInput] = useState('')
   const [finishDateInput, setFinishDateInput] = useState('')
 
@@ -79,6 +80,7 @@ export function BookDetailModal({
 
   function syncEntryFields(entry: LibraryEntry) {
     setPageInput(String(entry.current_page))
+    setTotalPagesInput(entry.book.total_pages ? String(entry.book.total_pages) : '')
     setStartDateInput(entry.start_date ?? '')
     setFinishDateInput(entry.finish_date ?? '')
   }
@@ -159,16 +161,43 @@ export function BookDetailModal({
   async function handleSaveProgress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!detail) return
-    const parsedPage = Number.parseInt(pageInput, 10)
+
+    let submittedTotalPages: number | null = null
+    let effectiveTotalPages = detail.book.total_pages
+    if (effectiveTotalPages === null) {
+      const parsedTotal = Number.parseInt(totalPagesInput, 10)
+      if (Number.isNaN(parsedTotal) || parsedTotal < 1 || parsedTotal > 100_000) {
+        setError('Indica el total de páginas de tu edición (entre 1 y 100 000).')
+        return
+      }
+      submittedTotalPages = parsedTotal
+      effectiveTotalPages = parsedTotal
+    }
+
+    const parsedPage =
+      detail.status === 'finished' && detail.book.total_pages === null
+        ? effectiveTotalPages
+        : Number.parseInt(pageInput, 10)
+
     if (Number.isNaN(parsedPage) || parsedPage < 0) {
       setError('Ingresa un número de página válido (0 o mayor).')
       return
     }
+    if (parsedPage > effectiveTotalPages) {
+      setError(`La página actual no puede superar las ${effectiveTotalPages} páginas del libro.`)
+      return
+    }
+
     setSaving(true)
     setError('')
     setNotice('')
     try {
-      const updated = await updateLibraryProgress(detail.id, parsedPage, token)
+      const updated = await updateLibraryProgress(
+        detail.id,
+        parsedPage,
+        token,
+        submittedTotalPages,
+      )
       setDetail((current) => (current ? { ...current, ...updated } : current))
       syncEntryFields(updated)
       onEntryUpdated(updated)
@@ -522,8 +551,9 @@ export function BookDetailModal({
                 <form className="detail-panel h-100" onSubmit={handleSaveProgress}>
                   <h3>Progreso de lectura</h3>
                   <p className="panel-hint">
-                    Actualizar páginas inicia la lectura automáticamente si el libro está
-                    pendiente, en pausa o abandonado.
+                    {totalPages === null
+                      ? 'Este libro no tiene total de páginas registrado. Indícalo para calcular tu progreso y sumarlo a tus páginas leídas.'
+                      : 'Actualizar páginas inicia la lectura automáticamente si el libro está pendiente, en pausa o abandonado.'}
                   </p>
                   {percent !== null && (
                     <div className="progress-block">
@@ -540,20 +570,48 @@ export function BookDetailModal({
                       </div>
                     </div>
                   )}
-                  <label className="detail-field">
-                    <span>Página actual{totalPages ? ` (máx. ${totalPages})` : ''}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={totalPages ?? 1_000_000}
-                      value={pageInput}
-                      onChange={(event) => setPageInput(event.target.value)}
-                      required
-                    />
-                  </label>
+                  {totalPages === null && (
+                    <label className="detail-field">
+                      <span>Total de páginas de tu edición</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100_000}
+                        value={totalPagesInput}
+                        onChange={(event) => setTotalPagesInput(event.target.value)}
+                        placeholder="Ej. 200"
+                        required
+                      />
+                    </label>
+                  )}
+                  {!(isFinished && totalPages === null) && (
+                    <label className="detail-field">
+                      <span>
+                        Página actual
+                        {totalPages
+                          ? ` (máx. ${totalPages})`
+                          : totalPagesInput
+                            ? ` (máx. ${totalPagesInput})`
+                            : ''}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={
+                          totalPages ??
+                          (Number.parseInt(totalPagesInput, 10) || undefined)
+                        }
+                        value={pageInput}
+                        onChange={(event) => setPageInput(event.target.value)}
+                        required
+                      />
+                    </label>
+                  )}
                   <div className="panel-actions">
                     <button type="submit" className="primary-button panel-submit" disabled={saving}>
-                      Guardar progreso
+                      {isFinished && totalPages === null
+                        ? 'Guardar total de páginas'
+                        : 'Guardar progreso'}
                     </button>
                   </div>
                 </form>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { orderedStatuses, statusLabels } from '../types/api'
 import type { OpenLibraryBook, ReadingStatus } from '../types/api'
 import { BookCover } from './BookCover'
@@ -7,7 +7,11 @@ interface AddBookStatusModalProps {
   book: OpenLibraryBook
   busy: boolean
   onClose: () => void
-  onSelectStatus: (book: OpenLibraryBook, status: ReadingStatus) => void
+  onSelectStatus: (
+    book: OpenLibraryBook,
+    status: ReadingStatus,
+    totalPages?: number | null,
+  ) => void
 }
 
 const statusDescriptions: Record<ReadingStatus, string> = {
@@ -24,6 +28,8 @@ export function AddBookStatusModal({
   onClose,
   onSelectStatus,
 }: AddBookStatusModalProps) {
+  const [totalPagesInput, setTotalPagesInput] = useState('')
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') onClose()
@@ -31,6 +37,13 @@ export function AddBookStatusModal({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
+
+  function handleChoose(status: ReadingStatus) {
+    const parsed = Number.parseInt(totalPagesInput.trim(), 10)
+    const totalPages =
+      !Number.isNaN(parsed) && parsed >= 1 && parsed <= 100_000 ? parsed : null
+    onSelectStatus(book, status, totalPages)
+  }
 
   return (
     <div
@@ -67,6 +80,20 @@ export function AddBookStatusModal({
             </div>
           </div>
 
+          {book.total_pages === null && (
+            <label className="detail-field">
+              <span>Total de páginas de tu edición (opcional)</span>
+              <input
+                type="number"
+                min={1}
+                max={100_000}
+                value={totalPagesInput}
+                onChange={(event) => setTotalPagesInput(event.target.value)}
+                placeholder="Ej. 200 (si el catálogo no lo tiene)"
+              />
+            </label>
+          )}
+
           <p className="add-status-prompt">¿En qué estado quieres añadir este libro?</p>
 
           <div className="status-choice-list">
@@ -76,7 +103,7 @@ export function AddBookStatusModal({
                 type="button"
                 className="status-choice-button"
                 disabled={busy}
-                onClick={() => onSelectStatus(book, status)}
+                onClick={() => handleChoose(status)}
               >
                 <span className="status-choice-top">
                   <i className={`dot dot-${status}`} />

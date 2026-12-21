@@ -270,7 +270,7 @@ class BookEnrichmentTests(unittest.TestCase):
                     db,
                     user,
                     entry.id,
-                    fetch_work_details=lambda _ol_id, _resolve: WorkDetails(
+                    fetch_work_details=lambda *_args: WorkDetails(
                         description=None,
                         subjects=[],
                         author_names=[],
@@ -282,6 +282,7 @@ class BookEnrichmentTests(unittest.TestCase):
                         author_names=["Albert Camus"],
                         description="Historia de Meursault en Argel.",
                     ),
+                    fetch_sibling_pages=lambda _t, _a: None,
                 )
 
                 self.assertEqual(detail.book.author_names, ["Albert Camus"])
@@ -294,6 +295,33 @@ class BookEnrichmentTests(unittest.TestCase):
         finally:
             Base.metadata.drop_all(engine)
             engine.dispose()
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_open_library_work_details_computes_median_pages_from_editions(self, urlopen):
+        urlopen.side_effect = [
+            FakeResponse(
+                json.dumps(
+                    {
+                        "description": "Novela clásica.",
+                        "subjects": ["Fiction"],
+                    }
+                ).encode()
+            ),
+            FakeResponse(
+                json.dumps(
+                    {
+                        "entries": [
+                            {"number_of_pages": 140},
+                            {"number_of_pages": 192},
+                            {"number_of_pages": 210},
+                        ]
+                    }
+                ).encode()
+            ),
+        ]
+
+        details = get_work_details("OL13707764W", resolve_pages=True)
+        self.assertEqual(details.total_pages, 192)
 
 
 if __name__ == "__main__":

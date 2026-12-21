@@ -10,7 +10,11 @@ interface BookPreviewModalProps {
   inLibraryEntryId: number | null
   busy: boolean
   onClose: () => void
-  onAddBook: (book: OpenLibraryBook, status: ReadingStatus) => Promise<void>
+  onAddBook: (
+    book: OpenLibraryBook,
+    status: ReadingStatus,
+    totalPages?: number | null,
+  ) => Promise<void>
   onOpenLibraryEntry: (entryId: number) => void
   onViewUserProfile: (username: string) => void
 }
@@ -41,6 +45,7 @@ export function BookPreviewModal({
   const [expandedSynopsis, setExpandedSynopsis] = useState(false)
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
   const [selectedStatus, setSelectedStatus] = useState<ReadingStatus>('want_to_read')
+  const [totalPagesInput, setTotalPagesInput] = useState('')
 
   useEffect(() => {
     let active = true
@@ -183,11 +188,32 @@ export function BookPreviewModal({
                         ))}
                       </select>
                     </label>
+                    {!loading && display.total_pages === null && (
+                      <label className="detail-inline-field">
+                        <span>Páginas (opcional)</span>
+                        <input
+                          type="number"
+                          className="preview-pages-input"
+                          min={1}
+                          max={100_000}
+                          value={totalPagesInput}
+                          onChange={(event) => setTotalPagesInput(event.target.value)}
+                          placeholder="Ej. 200"
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       className="primary-button panel-submit"
                       disabled={busy}
-                      onClick={() => onAddBook(book, selectedStatus)}
+                      onClick={() => {
+                        const parsed = Number.parseInt(totalPagesInput.trim(), 10)
+                        const totalPages =
+                          !Number.isNaN(parsed) && parsed >= 1 && parsed <= 100_000
+                            ? parsed
+                            : null
+                        onAddBook(book, selectedStatus, totalPages)
+                      }}
                     >
                       {busy ? 'Añadiendo...' : '+ Añadir a mi biblioteca'}
                     </button>

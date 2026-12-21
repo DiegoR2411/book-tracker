@@ -14,6 +14,7 @@ from app.exceptions.books import (
     LibraryEntryNotFoundError,
     ReadingDatesInconsistentError,
     ReadingProgressOutOfRangeError,
+    TotalPagesRequiredError,
 )
 from app.integrations.book_enrichment import (
     GoogleMetadataFetcher,
@@ -21,7 +22,11 @@ from app.integrations.book_enrichment import (
     needs_enrichment,
 )
 from app.integrations.google_books import fetch_google_book_metadata
-from app.integrations.open_library import WorkDetails, get_work_details
+from app.integrations.open_library import (
+    WorkDetails,
+    find_sibling_work_pages,
+    get_work_details,
+)
 from app.integrations.wikipedia import fetch_wikipedia_book_metadata
 from app.models.author import Author
 from app.models.book import Book
@@ -111,13 +116,22 @@ class LibraryService:
         open_library_id: str,
         fetch_book: Callable[[str], OpenLibraryBook],
         status: ReadingStatus = ReadingStatus.WANT_TO_READ,
+        total_pages: int | None = None,
     ) -> LibraryEntryResponse:
         api_id = f"openlibrary:{open_library_id}"
         book = db.scalar(select(Book).where(Book.api_id == api_id))
         if book is not None:
+            if book.total_pages is None and total_pages is not None:
+                book.total_pages = total_pages
             return self._add_book_entry(db, user, book, status=status)
 
-        return self.add_book(db, user, fetch_book(open_library_id), status=status)
+        return self.add_book(
+            db,
+            user,
+            fetch_book(open_library_id),
+            status=status,
+            total_pages=total_pages,
+        )
 
     def add_book(
         self,
@@ -125,6 +139,7 @@ class LibraryService:
         user: User,
         book_data: OpenLibraryBook,
         status: ReadingStatus = ReadingStatus.WANT_TO_READ,
+        total_pages: int | None = None,
     ) -> LibraryEntryResponse:
         api_id = f"openlibrary:{book_data.open_library_id}"
         book = db.scalar(select(Book).where(Book.api_id == api_id))
@@ -139,7 +154,7 @@ class LibraryService:
                 cover_url=book_data.cover_url,
                 isbn=book_data.isbn,
                 language=book_data.language,
-                total_pages=book_data.total_pages,
+                total_pages=book_data.total_pages or total_pages,
             )
             try:
                 with db.begin_nested():
@@ -151,6 +166,8 @@ class LibraryService:
                     raise
             else:
                 self._add_authors(db, book, book_data.author_names)
+        elif book.total_pages is None and total_pages is not None:
+            book.total_pages = total_pages
 
         return self._add_book_entry(db, user, book, status=status)
 
@@ -276,40 +293,55 @@ class LibraryService:
         user: User,
         entry_id: int,
         current_page: int,
+        total_pages: int | None = None,
     ) -> LibraryEntryResponse:
         entry = self._get_entry(db, user.id, entry_id)
         if entry is None:
             raise LibraryEntryNotFoundError
-        if (
-            entry.book.total_pages is not None
-            and current_page > entry.book.total_pages
-        ):
+
+        effective_total = entry.book.total_pages
+        if effective_total is None and total_pages is not None:
+            effective_total = total_pages
+
+        if effective_total is None and current_page > 0:
+            raise TotalPagesRequiredError
+        if effective_total is not None and current_page > effective_total:
             raise ReadingProgressOutOfRangeError
 
-        today = datetime.now(timezone.utc).date()
-        if current_page != entry.current_page and entry.status == ReadingStatus.FINISHED:
-            entry.status = ReadingStatus.READING
-            entry.re_read_count += 1
-            entry.finish_date = None
-            entry.start_date = today
-        elif current_page > 0 and entry.status in {
-            ReadingStatus.WANT_TO_READ,
-            ReadingStatus.DROPPED,
-        }:
-            entry.start_date = today
-            entry.finish_date = None
-            entry.status = ReadingStatus.READING
-        elif current_page > 0 and entry.status == ReadingStatus.ON_HOLD:
-            if entry.start_date is None:
-                entry.start_date = today
-            entry.finish_date = None
-            entry.status = ReadingStatus.READING
-        elif current_page > 0 and entry.start_date is None:
-            entry.start_date = today
-            if entry.status != ReadingStatus.FINISHED:
-                entry.status = ReadingStatus.READING
+        if entry.book.total_pages is None and total_pages is not None:
+            entry.book.total_pages = total_pages
 
-        entry.current_page = current_page
+        today = datetime.now(timezone.utc).date()
+        if entry.status == ReadingStatus.FINISHED:
+            if (
+                effective_total is not None
+                and current_page == effective_total
+            ):
+                entry.current_page = current_page
+            elif current_page != entry.current_page:
+                entry.status = ReadingStatus.READING
+                entry.re_read_count += 1
+                entry.finish_date = None
+                entry.start_date = today
+                entry.current_page = current_page
+        else:
+            if current_page > 0 and entry.status in {
+                ReadingStatus.WANT_TO_READ,
+                ReadingStatus.DROPPED,
+            }:
+                entry.start_date = today
+                entry.finish_date = None
+                entry.status = ReadingStatus.READING
+            elif current_page > 0 and entry.status == ReadingStatus.ON_HOLD:
+                if entry.start_date is None:
+                    entry.start_date = today
+                entry.finish_date = None
+                entry.status = ReadingStatus.READING
+            elif current_page > 0 and entry.start_date is None:
+                entry.start_date = today
+                entry.status = ReadingStatus.READING
+            entry.current_page = current_page
+
         db.commit()
         return self._get_entry_response(db, user.id, entry.id)
 
@@ -331,9 +363,10 @@ class LibraryService:
         db: Session,
         user: User,
         entry_id: int,
-        fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
+        fetch_work_details: Callable[..., WorkDetails] = get_work_details,
         fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
         fetch_wikipedia: WikipediaMetadataFetcher = fetch_wikipedia_book_metadata,
+        fetch_sibling_pages: Callable[[str, list[str] | None], int | None] = find_sibling_work_pages,
     ) -> LibraryBookDetailResponse:
         entry = self._get_entry(db, user.id, entry_id)
         if entry is None:
@@ -345,6 +378,7 @@ class LibraryService:
             fetch_work_details=fetch_work_details,
             fetch_fallback=fetch_fallback,
             fetch_wikipedia=fetch_wikipedia,
+            fetch_sibling_pages=fetch_sibling_pages,
         )
         if (
             entry.status == ReadingStatus.FINISHED
@@ -359,9 +393,10 @@ class LibraryService:
         self,
         db: Session,
         book: Book,
-        fetch_work_details: Callable[[str, bool], WorkDetails] = get_work_details,
+        fetch_work_details: Callable[..., WorkDetails] = get_work_details,
         fetch_fallback: GoogleMetadataFetcher = fetch_google_book_metadata,
         fetch_wikipedia: WikipediaMetadataFetcher = fetch_wikipedia_book_metadata,
+        fetch_sibling_pages: Callable[[str, list[str] | None], int | None] = find_sibling_work_pages,
     ) -> list[str]:
         author_names = [link.author.name for link in book.book_authors]
         subjects: list[str] = []
@@ -374,7 +409,11 @@ class LibraryService:
         )
         if open_library_id is not None:
             try:
-                details = fetch_work_details(open_library_id, not author_names)
+                details = fetch_work_details(
+                    open_library_id,
+                    not author_names,
+                    book.total_pages is None,
+                )
                 subjects = list(details.subjects)
                 if not book.description and details.description:
                     book.description = details.description
@@ -382,6 +421,9 @@ class LibraryService:
                 if not author_names and details.author_names:
                     self._add_authors(db, book, details.author_names)
                     author_names = list(details.author_names)
+                    changed = True
+                if book.total_pages is None and details.total_pages is not None:
+                    book.total_pages = details.total_pages
                     changed = True
             except (
                 BookCatalogTimeoutError,
@@ -433,7 +475,14 @@ class LibraryService:
                     changed = True
                 if not author_names and wiki.author_names:
                     self._add_authors(db, book, wiki.author_names)
+                    author_names = list(wiki.author_names)
                     changed = True
+
+        if book.total_pages is None:
+            sibling_pages = fetch_sibling_pages(book.title, author_names or None)
+            if sibling_pages is not None:
+                book.total_pages = sibling_pages
+                changed = True
 
         if changed:
             db.commit()

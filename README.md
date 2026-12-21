@@ -100,9 +100,10 @@ docker compose up --build
 
 The API is available at `http://localhost:8000`. FastAPI provides interactive
 API documentation (Swagger UI) at `http://localhost:8000/docs`.
-The React app is available at `http://localhost:5173`; FastAPI permits browser
-requests from the local Vite origins `http://localhost:5173` and
-`http://127.0.0.1:5173` only. It sends API requests to `http://localhost:8000`.
+The React app is available at `http://localhost:5173`. Vite proxies API requests
+through the frontend origin to the API container, avoiding CORS issues during
+local development. Compose synchronizes frontend dependencies from the lockfile
+on startup so an existing `node_modules` volume also receives newly added packages.
 PostgreSQL is available to host tools at `localhost:5433` (override
 `DB_PUBLISH_PORT` in `.env` if that port is also in use); containers connect to
 it internally on port `5432`.
@@ -159,7 +160,8 @@ Authenticated library endpoints:
   Reviews remain attached to the shared catalog book if someone removes it from
   their personal library.
 
-The frontend lives under `frontend/` and uses React, TypeScript, Vite, and npm.
+The frontend lives under `frontend/` and uses React, TypeScript, Vite, Bootstrap
+5 for its responsive grid, and npm.
 For local development outside Docker, use Node.js 24 LTS, then run `npm ci`
 and `npm run dev` from that directory.
 

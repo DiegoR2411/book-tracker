@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
 type AuthMode = 'login' | 'register'
 type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' | 'on_hold'
 type ApiStatus = 'checking' | 'online' | 'offline'
+type Theme = 'light' | 'dark'
 
 interface ApiError {
   detail?: string
@@ -85,6 +86,9 @@ async function apiRequest<T>(
 
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('book-tracker-token'))
+  const [theme, setTheme] = useState<Theme>(() =>
+    localStorage.getItem('book-tracker-theme') === 'dark' ? 'dark' : 'light',
+  )
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
   const [user, setUser] = useState<User | null>(null)
   const [authMode, setAuthMode] = useState<AuthMode>('login')
@@ -97,6 +101,11 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('book-tracker-theme', theme)
+  }, [theme])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -241,11 +250,11 @@ function App() {
   )
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
+    <main className="app-shell container-fluid px-3 px-md-4 px-xl-5" data-theme={theme}>
+      <header className="topbar d-flex flex-column flex-sm-row">
         <a className="brand" href="/" aria-label="Book Tracker, inicio">
           <span className="brand-mark">B</span>
-          <span>book<span className="brand-light">tracker</span></span>
+          <span>BookTracker</span>
         </a>
         <div className="topbar-right">
           <span className={`api-status api-${apiStatus}`} role="status">
@@ -256,6 +265,15 @@ function App() {
                 ? 'API conectada'
                 : 'API desconectada'}
           </span>
+          <button
+            className="theme-button"
+            onClick={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
+            aria-label={theme === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'}
+            aria-pressed={theme === 'dark'}
+          >
+            <span aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
+            <span>{theme === 'light' ? 'Modo oscuro' : 'Modo claro'}</span>
+          </button>
           {user && (
             <>
               <span className="welcome-user">Hola, {user.username}</span>
@@ -267,18 +285,9 @@ function App() {
 
       <section className="hero">
         <div className="hero-copy">
-          <span className="eyebrow"><span className="eyebrow-line" /> TU PRÓXIMO CAPÍTULO EMPIEZA AQUÍ</span>
-          <h1>Un lugar para<br />cada <em>historia.</em></h1>
-          <p>Encuentra tu próxima lectura, organiza tu biblioteca y sigue tu progreso, página a página.</p>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="sun-disc" />
-          <div className="book-stack stack-back"><span /></div>
-          <div className="book-stack stack-middle"><span /></div>
-          <div className="book-stack stack-front"><span /></div>
-          <div className="art-spark spark-one">✳</div>
-          <div className="art-spark spark-two">✳</div>
-          <div className="art-caption">LEE A TU<br />PROPIO RITMO</div>
+          <span className="eyebrow">BOOK TRACKER</span>
+          <h1>Tu biblioteca, a tu ritmo.</h1>
+          <p>Organiza tus libros y lleva el control de lo que lees.</p>
         </div>
       </section>
 
@@ -290,20 +299,14 @@ function App() {
       )}
 
       {!token ? (
-        <section className="auth-layout">
-          <div className="intro-note">
-            <span className="section-kicker">EMPIEZA TU COLECCIÓN</span>
-            <h2>Las buenas historias<br />merecen quedarse.</h2>
-            <p>Crea tu cuenta para guardar libros, descubrir nuevas lecturas y volver siempre al punto donde lo dejaste.</p>
-            <div className="note-decoration"><span>“</span><div>Una biblioteca no es un lujo, sino una de las necesidades de la vida.</div><small>— Henry Ward Beecher</small></div>
-          </div>
-          <div className="auth-card">
+        <section className="auth-layout row justify-content-center mx-0">
+          <div className="auth-card col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
             <div className="auth-tabs" role="tablist">
               <button className={authMode === 'login' ? 'active' : ''} onClick={() => setAuthMode('login')} role="tab" aria-selected={authMode === 'login'}>Iniciar sesión</button>
               <button className={authMode === 'register' ? 'active' : ''} onClick={() => setAuthMode('register')} role="tab" aria-selected={authMode === 'register'}>Crear cuenta</button>
             </div>
-            <h2>{authMode === 'login' ? 'Qué bueno verte.' : 'Tu historia comienza.'}</h2>
-            <p className="form-subtitle">{authMode === 'login' ? 'Continúa justo donde lo dejaste.' : 'Crea tu espacio personal de lectura.'}</p>
+            <h2>{authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
+            <p className="form-subtitle">{authMode === 'login' ? 'Accede a tu biblioteca.' : 'Regístrate para empezar.'}</p>
             <form onSubmit={handleAuth}>
               {authMode === 'register' && (
                 <label>
@@ -324,7 +327,6 @@ function App() {
                 <span aria-hidden="true">→</span>
               </button>
             </form>
-            <div className="secure-note"><span aria-hidden="true">✦</span> Tus lecturas, siempre tuyas.</div>
           </div>
         </section>
       ) : (
@@ -341,24 +343,28 @@ function App() {
             </div>
           </div>
 
-          <form className="search-bar" onSubmit={searchBooks}>
+          <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
             <span className="search-icon" aria-hidden="true">⌕</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} minLength={2} maxLength={100} placeholder="Busca por título, autor o ISBN..." aria-label="Buscar libros" required />
-            <button className="primary-button" disabled={busy || query.trim().length < 2}>{busy ? 'Buscando...' : 'Explorar libros'} <span aria-hidden="true">→</span></button>
+            <div className="col">
+              <input value={query} onChange={(event) => setQuery(event.target.value)} minLength={2} maxLength={100} placeholder="Busca por título, autor o ISBN..." aria-label="Buscar libros" required />
+            </div>
+            <button className="primary-button col-12 col-sm-auto" disabled={busy || query.trim().length < 2}>{busy ? 'Buscando...' : 'Explorar libros'} <span aria-hidden="true">→</span></button>
           </form>
 
           {results.length > 0 && (
             <div className="results-block">
               <div className="subsection-title"><h3>Resultados de búsqueda</h3><span>{results.length} libros</span></div>
-              <div className="book-grid search-results">
+              <div className="row g-3">
                 {results.map((book) => (
-                  <article className="book-card search-card" key={book.open_library_id}>
-                    <BookCover book={book} />
-                    <div className="book-info">
-                      <span className="book-year">{book.publication_year ?? 'EDICIÓN ABIERTA'}</span>
-                      <h4>{book.title}</h4>
-                      <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
-                      <button className="add-button" onClick={() => addBook(book)} disabled={busy}>+ Añadir a mi biblioteca</button>
+                  <article className="col-12 col-md-6 col-xl-4" key={book.open_library_id}>
+                    <div className="book-card h-100">
+                      <BookCover book={book} />
+                      <div className="book-info">
+                        <span className="book-year">{book.publication_year ?? 'EDICIÓN ABIERTA'}</span>
+                        <h4>{book.title}</h4>
+                        <p>{book.author_names.join(', ') || 'Autor desconocido'}</p>
+                        <button className="add-button" onClick={() => addBook(book)} disabled={busy}>+ Añadir a mi biblioteca</button>
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -374,21 +380,23 @@ function App() {
               <p>Busca un título arriba y empieza a construir tu biblioteca personal.</p>
             </div>
           ) : (
-            <div className="book-grid">
+            <div className="row g-3">
               {library.map((entry) => (
-                <article className="book-card library-card" key={entry.id}>
-                  <BookCover book={entry.book} />
-                  <div className="book-info">
-                    <span className={`status-pill status-${entry.status}`}>{statusLabels[entry.status]}</span>
-                    <h4>{entry.book.title}</h4>
-                    <p>{entry.book.author_names.join(', ') || 'Autor desconocido'}</p>
-                    {entry.book.total_pages && <span className="page-count">{entry.current_page} / {entry.book.total_pages} páginas</span>}
-                    <label className="status-control">
-                      <span className="sr-only">Estado de lectura</span>
-                      <select value={entry.status} onChange={(event) => updateStatus(entry, event.target.value as ReadingStatus)}>
-                        {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                      </select>
-                    </label>
+                <article className="col-12 col-md-6 col-xl-4" key={entry.id}>
+                  <div className="book-card h-100">
+                    <BookCover book={entry.book} />
+                    <div className="book-info">
+                      <span className={`status-pill status-${entry.status}`}>{statusLabels[entry.status]}</span>
+                      <h4>{entry.book.title}</h4>
+                      <p>{entry.book.author_names.join(', ') || 'Autor desconocido'}</p>
+                      {entry.book.total_pages && <span className="page-count">{entry.current_page} / {entry.book.total_pages} páginas</span>}
+                      <label className="status-control">
+                        <span className="sr-only">Estado de lectura</span>
+                        <select value={entry.status} onChange={(event) => updateStatus(entry, event.target.value as ReadingStatus)}>
+                          {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -398,9 +406,8 @@ function App() {
       )}
 
       <footer className="footer">
-        <a className="brand footer-brand" href="/"><span className="brand-mark">B</span><span>book<span className="brand-light">tracker</span></span></a>
-        <span>Hecho para quienes siempre tienen un libro cerca.</span>
-        <span className="footer-flourish">LEE · GUARDA · VUELVE</span>
+        <a className="brand footer-brand" href="/"><span className="brand-mark">B</span><span>BookTracker</span></a>
+        <span>Tu biblioteca personal.</span>
       </footer>
     </main>
   )

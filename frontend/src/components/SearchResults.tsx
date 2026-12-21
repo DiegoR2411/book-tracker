@@ -8,6 +8,7 @@ interface SearchResultsProps {
   busy: boolean
   onPreviewBook: (book: OpenLibraryBook) => void
   onAddBook: (book: OpenLibraryBook) => void
+  onClear?: () => void
 }
 
 export function SearchResults({
@@ -16,6 +17,7 @@ export function SearchResults({
   busy,
   onPreviewBook,
   onAddBook,
+  onClear,
 }: SearchResultsProps) {
   const { t } = useI18n()
 
@@ -24,8 +26,17 @@ export function SearchResults({
   return (
     <div className="results-block">
       <div className="subsection-title">
-        <h3>{t('search.resultsTitle')}</h3>
-        <span>{t('search.resultsHint', { count: results.length })}</span>
+        <div>
+          <h3>{t('search.resultsTitle')}</h3>
+          <span className="subsection-subtitle">
+            {t('search.resultsHint', { count: results.length })}
+          </span>
+        </div>
+        {onClear && (
+          <button type="button" className="text-button" onClick={onClear}>
+            {t('search.clearResults')}
+          </button>
+        )}
       </div>
       <div className="row g-3">
         {results.map((book) => {

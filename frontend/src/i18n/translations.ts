@@ -86,6 +86,12 @@ export const es = {
   'auth.loginSubmit': 'Entrar a mi biblioteca',
   'auth.registerSubmit': 'Crear mi cuenta',
 
+  // Workspace tabs
+  'tabs.aria': 'Secciones de la biblioteca',
+  'tabs.library': 'Mi biblioteca',
+  'tabs.rereads': 'Relecturas',
+  'tabs.discover': 'Descubrir',
+
   // Library section & App feedback
   'library.kicker': 'TU RINCÓN DE LECTURA',
   'library.heading': 'Mi biblioteca',
@@ -116,6 +122,14 @@ export const es = {
   'library.sortYear': 'Año de publicación',
   'library.exportCsv': '↓ Exportar CSV',
   'library.exportCsvTitle': 'Descargar tu biblioteca en formato CSV',
+  'library.viewModeAria': 'Cambiar vista de la biblioteca',
+  'library.viewGrid': 'Cuadrícula',
+  'library.viewCompact': 'Lista',
+  'pagination.aria': 'Paginación de la biblioteca',
+  'pagination.showing': 'Mostrando {start}–{end} de {total} libros',
+  'pagination.previous': '← Anterior',
+  'pagination.next': 'Siguiente →',
+  'pagination.pageAria': 'Página {page}',
   'library.emptyTitle': 'Aún no hay libros en tus estantes',
   'library.emptyBody': 'Busca un título arriba y empieza a construir tu biblioteca personal.',
   'library.noMatchTitle': 'No hay libros que coincidan con este filtro',
@@ -153,6 +167,7 @@ export const es = {
   // Search results
   'search.resultsTitle': 'Resultados de búsqueda',
   'search.resultsHint': '{count} libros · haz clic para leer la sinopsis',
+  'search.clearResults': 'Limpiar resultados',
 
   // Rereading section
   'reread.kicker': 'RELECTURAS',
@@ -161,6 +176,7 @@ export const es = {
   'reread.totalSummary': '{total} libros releídos',
   'reread.emptyBefore': '¿Quieres volver a una historia que ya terminaste? Pulsa',
   'reread.emptyAfter': 'en cualquier libro terminado para empezar una relectura sin perder tu historial.',
+  'reread.emptyNoFinished': 'Cuando termines un libro podrás empezar una relectura desde tu biblioteca y seguir cada vuelta aquí.',
   'reread.rereadingCycle': '↻ Releyendo · Vuelta #{cycle}',
   'reread.rereadCountOne': '↻ Releído 1 vez',
   'reread.rereadCountMany': '↻ Releído {count} veces',
@@ -410,6 +426,12 @@ export const en: Record<TranslationKey, string> = {
   'auth.loginSubmit': 'Enter my library',
   'auth.registerSubmit': 'Create my account',
 
+  // Workspace tabs
+  'tabs.aria': 'Library sections',
+  'tabs.library': 'My library',
+  'tabs.rereads': 'Re-reading',
+  'tabs.discover': 'Discover',
+
   // Library section & App feedback
   'library.kicker': 'YOUR READING CORNER',
   'library.heading': 'My library',
@@ -440,6 +462,14 @@ export const en: Record<TranslationKey, string> = {
   'library.sortYear': 'Publication year',
   'library.exportCsv': '↓ Export CSV',
   'library.exportCsvTitle': 'Download your library as CSV',
+  'library.viewModeAria': 'Switch library view mode',
+  'library.viewGrid': 'Grid',
+  'library.viewCompact': 'List',
+  'pagination.aria': 'Library pagination',
+  'pagination.showing': 'Showing {start}–{end} of {total} books',
+  'pagination.previous': '← Previous',
+  'pagination.next': 'Next →',
+  'pagination.pageAria': 'Page {page}',
   'library.emptyTitle': 'No books on your shelves yet',
   'library.emptyBody': 'Search for a title above and start building your personal library.',
   'library.noMatchTitle': 'No books match this filter',
@@ -477,6 +507,7 @@ export const en: Record<TranslationKey, string> = {
   // Search results
   'search.resultsTitle': 'Search results',
   'search.resultsHint': '{count} books · click to read the synopsis',
+  'search.clearResults': 'Clear results',
 
   // Rereading section
   'reread.kicker': 'RE-READS',
@@ -485,6 +516,7 @@ export const en: Record<TranslationKey, string> = {
   'reread.totalSummary': '{total} re-read books',
   'reread.emptyBefore': 'Want to revisit a story you already finished? Click',
   'reread.emptyAfter': 'on any finished book to start a re-read while keeping your history.',
+  'reread.emptyNoFinished': 'Once you finish a book, you can start a re-read from your library and track every round here.',
   'reread.rereadingCycle': '↻ Re-reading · Read #{cycle}',
   'reread.rereadCountOne': '↻ Re-read 1 time',
   'reread.rereadCountMany': '↻ Re-read {count} times',

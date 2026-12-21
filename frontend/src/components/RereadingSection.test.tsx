@@ -50,4 +50,19 @@ describe('RereadingSection', () => {
     await user.click(screen.getByRole('button', { name: 'Detalles y reseñas' }))
     expect(onSelectEntry).toHaveBeenCalledWith(activeReread)
   })
+
+  it('shows a helpful empty state in standalone tab mode even with no finished books', () => {
+    render(
+      <RereadingSection
+        entries={[]}
+        hasFinishedBooks={false}
+        busy={false}
+        standalone
+        onSelectEntry={vi.fn()}
+        onStartReread={vi.fn().mockResolvedValue(undefined)}
+      />,
+    )
+
+    expect(screen.getByText(/Cuando termines un libro/i)).toBeInTheDocument()
+  })
 })

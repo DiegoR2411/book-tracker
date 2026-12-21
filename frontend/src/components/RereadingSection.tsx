@@ -6,6 +6,7 @@ interface RereadingSectionProps {
   entries: LibraryEntry[]
   hasFinishedBooks: boolean
   busy: boolean
+  standalone?: boolean
   onSelectEntry: (entry: LibraryEntry) => void
   onStartReread: (entry: LibraryEntry) => Promise<void>
 }
@@ -14,19 +15,23 @@ export function RereadingSection({
   entries,
   hasFinishedBooks,
   busy,
+  standalone = false,
   onSelectEntry,
   onStartReread,
 }: RereadingSectionProps) {
   const { t } = useI18n()
 
-  if (entries.length === 0 && !hasFinishedBooks) return null
+  if (!standalone && entries.length === 0 && !hasFinishedBooks) return null
 
   const activeRereads = entries.filter((entry) => entry.status === 'reading')
   const pastRereads = entries.filter((entry) => entry.status !== 'reading')
   const ordered = [...activeRereads, ...pastRereads]
 
   return (
-    <section className="reread-section" aria-labelledby="reread-section-heading">
+    <section
+      className={`reread-section ${standalone ? 'section-panel-flush' : ''}`}
+      aria-labelledby="reread-section-heading"
+    >
       <div className="subsection-title">
         <div>
           <span className="section-kicker">{t('reread.kicker')}</span>
@@ -46,10 +51,14 @@ export function RereadingSection({
 
       {ordered.length === 0 ? (
         <div className="reread-empty-hint">
-          <span>
-            {t('reread.emptyBefore')} <strong>{t('common.rereadAction')}</strong>{' '}
-            {t('reread.emptyAfter')}
-          </span>
+          {hasFinishedBooks ? (
+            <span>
+              {t('reread.emptyBefore')} <strong>{t('common.rereadAction')}</strong>{' '}
+              {t('reread.emptyAfter')}
+            </span>
+          ) : (
+            <span>{t('reread.emptyNoFinished')}</span>
+          )}
         </div>
       ) : (
         <div className="row g-3">

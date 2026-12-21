@@ -9,6 +9,7 @@ interface RecommendationsSectionProps {
   error: string
   existingOpenLibraryIds: Set<string>
   busy: boolean
+  flush?: boolean
   onRefresh: () => void
   onPreviewBook: (book: OpenLibraryBook) => void
   onAddBook: (book: OpenLibraryBook) => void
@@ -21,6 +22,7 @@ export function RecommendationsSection({
   error,
   existingOpenLibraryIds,
   busy,
+  flush = false,
   onRefresh,
   onPreviewBook,
   onAddBook,
@@ -44,7 +46,10 @@ export function RecommendationsSection({
   }
 
   return (
-    <section className="recommendations-section" aria-labelledby="recommendations-heading">
+    <section
+      className={`recommendations-section ${flush ? 'section-panel-flush' : ''}`}
+      aria-labelledby="recommendations-heading"
+    >
       <div className="recommendations-header">
         <div>
           <span className="section-kicker">{t('recs.kicker')}</span>

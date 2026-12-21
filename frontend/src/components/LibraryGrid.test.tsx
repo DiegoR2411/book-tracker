@@ -113,4 +113,75 @@ describe('LibraryGrid', () => {
     await user.click(screen.getByRole('button', { name: 'Sí' }))
     expect(onRemoveEntry).toHaveBeenCalledWith(finishedEntry)
   })
+
+  it('paginates large libraries and switches between grid and compact list views', async () => {
+    localStorage.removeItem('book-tracker-view-mode')
+    const user = userEvent.setup()
+
+    const entries: LibraryEntry[] = Array.from({ length: 15 }, (_, index) => ({
+      id: index + 1,
+      status: 'want_to_read',
+      current_page: 0,
+      re_read_count: 0,
+      added_at: '2026-12-21T12:00:00Z',
+      start_date: null,
+      finish_date: null,
+      user_rating: null,
+      book: {
+        id: index + 100,
+        open_library_id: `OL${index + 1}W`,
+        title: `Book Number ${index + 1}`,
+        author_names: [`Author ${index + 1}`],
+        description: null,
+        publication_year: 2000 + index,
+        cover_url: null,
+        isbn: null,
+        language: 'en',
+        total_pages: 200,
+        average_rating: null,
+        review_count: 0,
+      },
+    }))
+
+    render(
+      <LibraryGrid
+        library={entries}
+        filteredLibrary={entries}
+        statusFilter="all"
+        libraryQuery=""
+        sortBy="recent"
+        counts={{ want_to_read: 15, reading: 0, finished: 0, on_hold: 0, dropped: 0 }}
+        rereadCount={0}
+        onStatusFilterChange={vi.fn()}
+        onLibraryQueryChange={vi.fn()}
+        onSortByChange={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        onQuickProgress={vi.fn().mockResolvedValue(undefined)}
+        onStartReread={vi.fn().mockResolvedValue(undefined)}
+        onExportCsv={vi.fn()}
+        onSelectEntry={vi.fn()}
+        onRemoveEntry={vi.fn().mockResolvedValue(undefined)}
+      />,
+    )
+
+    // Grid view defaults to 12 per page
+    expect(screen.getByText('Book Number 1')).toBeInTheDocument()
+    expect(screen.getByText('Book Number 12')).toBeInTheDocument()
+    expect(screen.queryByText('Book Number 13')).not.toBeInTheDocument()
+    expect(screen.getByText('Mostrando 1–12 de 15 libros')).toBeInTheDocument()
+
+    // Navigate to page 2
+    await user.click(screen.getByRole('button', { name: 'Siguiente →' }))
+    expect(screen.getByText('Book Number 13')).toBeInTheDocument()
+    expect(screen.getByText('Book Number 15')).toBeInTheDocument()
+    expect(screen.queryByText('Book Number 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Mostrando 13–15 de 15 libros')).toBeInTheDocument()
+
+    // Switch to compact list view (20 per page -> all 15 fit on page 1)
+    await user.click(screen.getByRole('button', { name: /Lista/i }))
+    expect(localStorage.getItem('book-tracker-view-mode')).toBe('compact')
+    expect(screen.getByText('Book Number 1')).toBeInTheDocument()
+    expect(screen.getByText('Book Number 15')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /Paginación/i })).not.toBeInTheDocument()
+  })
 })

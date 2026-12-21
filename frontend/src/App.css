@@ -544,7 +544,81 @@
 }
 
 .collection-title {
-  margin-top: 38px;
+  margin-top: 24px;
+}
+
+.subsection-subtitle {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Workspace Section Tabs */
+.section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.section-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+
+.section-tab:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--subtle) 55%, transparent);
+}
+
+.section-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: transparent;
+}
+
+.section-tab-count {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-tab.active .section-tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.section-tab-panel {
+  padding-top: 4px;
+}
+
+.section-panel-flush {
+  margin-top: 20px !important;
+  padding-top: 0 !important;
+  border-top: 0 !important;
 }
 
 .book-card {
@@ -830,6 +904,240 @@
   outline: 0;
   cursor: pointer;
   transition: border-color .15s ease;
+}
+
+/* Grid / Compact view toggle */
+.view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+  gap: 2px;
+}
+
+.view-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.view-toggle-button:hover:not(.active) {
+  color: var(--ink);
+}
+
+.view-toggle-button.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+
+/* Compact List View */
+.library-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compact-book-row {
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1.4fr) minmax(170px, 1fr) minmax(195px, auto);
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.compact-book-row:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.compact-book-row .book-cover {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 64px;
+  border-radius: 4px;
+}
+
+.compact-book-row .cover-placeholder {
+  padding: 4px;
+  gap: 2px;
+}
+
+.compact-book-row .cover-placeholder span {
+  font-size: 7px;
+  letter-spacing: .5px;
+}
+
+.compact-book-row .cover-placeholder i {
+  font-size: 8px;
+}
+
+.compact-book-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.compact-book-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-title-trigger {
+  width: auto;
+  max-width: 100%;
+}
+
+.compact-title-trigger h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: color .15s ease;
+}
+
+.compact-title-trigger:hover h4 {
+  color: var(--accent);
+}
+
+.compact-book-author {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-book-progress {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.compact-book-progress .progress-block {
+  margin: 0;
+}
+
+.compact-quick-form {
+  margin: 2px 0 0;
+}
+
+.compact-book-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.compact-status-control {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.compact-book-controls .card-actions {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Pagination */
+.library-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.pagination-summary {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pagination-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pagination-button,
+.pagination-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-xs);
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+.pagination-page {
+  min-width: 34px;
+  padding: 0 8px;
+}
+
+.pagination-button:hover:not(:disabled),
+.pagination-page:hover:not(.active) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pagination-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.pagination-page.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+}
+
+.pagination-ellipsis {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* Card internals */
@@ -2159,6 +2467,36 @@
   }
 }
 
+@media (max-width: 960px) {
+  .compact-book-row {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+  }
+
+  .compact-book-progress,
+  .compact-book-controls {
+    grid-column: 1 / -1;
+  }
+
+  .compact-book-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .compact-status-control {
+    width: auto;
+    min-width: 150px;
+  }
+
+  .compact-book-controls .card-actions {
+    width: auto;
+  }
+}
+
 @media (max-width: 768px) {
   .topbar {
     min-height: 64px;
@@ -2176,6 +2514,15 @@
 
   .library-filter-input {
     max-width: none;
+  }
+
+  .section-tab {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .library-pagination {
+    justify-content: center;
   }
 }
 

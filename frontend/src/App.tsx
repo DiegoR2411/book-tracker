@@ -35,6 +35,7 @@ import type {
   StatusFilter,
   Theme,
   UserProfile,
+  WorkspaceTab,
 } from './types/api'
 import { downloadLibraryCsv } from './utils/exportCsv'
 import './App.css'
@@ -57,6 +58,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
   const [sortBy, setSortBy] = useState<LibrarySort>('recent')
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('library')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
   const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
   const [pendingAddBook, setPendingAddBook] = useState<OpenLibraryBook | null>(null)
@@ -159,7 +161,11 @@ function App() {
     try {
       const response = await searchCatalogBooks(query, token)
       setResults(response.results)
-      if (response.results.length === 0) setNotice(t('feedback.searchEmpty'))
+      if (response.results.length === 0) {
+        setNotice(t('feedback.searchEmpty'))
+      } else {
+        setActiveTab('discover')
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('feedback.searchError'))
     } finally {
@@ -304,6 +310,7 @@ function App() {
     setStatusFilter('all')
     setLibraryQuery('')
     setSortBy('recent')
+    setActiveTab('library')
     setError('')
     setNotice('')
   }
@@ -482,49 +489,128 @@ function App() {
             </button>
           </form>
 
-          <SearchResults
-            results={results}
-            existingOpenLibraryIds={existingOpenLibraryIds}
-            busy={busy}
-            onPreviewBook={(book) => setPreviewBook(book)}
-            onAddBook={(book) => setPendingAddBook(book)}
-          />
-          <LibraryGrid
-            library={library}
-            filteredLibrary={filteredLibrary}
-            statusFilter={statusFilter}
-            libraryQuery={libraryQuery}
-            sortBy={sortBy}
-            counts={counts}
-            rereadCount={rereadEntries.length}
-            onStatusFilterChange={setStatusFilter}
-            onLibraryQueryChange={setLibraryQuery}
-            onSortByChange={setSortBy}
-            onUpdateStatus={updateStatus}
-            onQuickProgress={handleQuickProgress}
-            onStartReread={handleStartReread}
-            onExportCsv={handleExportCsv}
-            onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
-            onRemoveEntry={removeBook}
-          />
-          <RereadingSection
-            entries={rereadEntries}
-            hasFinishedBooks={counts.finished > 0}
-            busy={busy}
-            onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
-            onStartReread={handleStartReread}
-          />
-          <RecommendationsSection
-            items={recommendations}
-            basedOn={recommendationsBasedOn}
-            loading={recommendationsLoading}
-            error={recommendationsError}
-            existingOpenLibraryIds={existingOpenLibraryIds}
-            busy={busy}
-            onRefresh={refreshRecommendations}
-            onPreviewBook={(book) => setPreviewBook(book)}
-            onAddBook={(book) => setPendingAddBook(book)}
-          />
+          <div
+            className="section-tabs"
+            role="tablist"
+            aria-label={t('tabs.aria')}
+          >
+            <button
+              type="button"
+              role="tab"
+              id="tab-library"
+              aria-selected={activeTab === 'library'}
+              aria-controls="panel-library"
+              className={`section-tab ${activeTab === 'library' ? 'active' : ''}`}
+              onClick={() => setActiveTab('library')}
+            >
+              <span>{t('tabs.library')}</span>
+              <span className="section-tab-count">{library.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-rereads"
+              aria-selected={activeTab === 'rereads'}
+              aria-controls="panel-rereads"
+              className={`section-tab ${activeTab === 'rereads' ? 'active' : ''}`}
+              onClick={() => setActiveTab('rereads')}
+            >
+              <span>{t('tabs.rereads')}</span>
+              <span className="section-tab-count">{rereadEntries.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-discover"
+              aria-selected={activeTab === 'discover'}
+              aria-controls="panel-discover"
+              className={`section-tab ${activeTab === 'discover' ? 'active' : ''}`}
+              onClick={() => setActiveTab('discover')}
+            >
+              <span>{t('tabs.discover')}</span>
+              {(results.length > 0 || recommendations.length > 0) && (
+                <span className="section-tab-count">
+                  {results.length > 0 ? results.length : recommendations.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activeTab === 'library' && (
+            <div
+              id="panel-library"
+              role="tabpanel"
+              aria-labelledby="tab-library"
+              className="section-tab-panel"
+            >
+              <LibraryGrid
+                library={library}
+                filteredLibrary={filteredLibrary}
+                statusFilter={statusFilter}
+                libraryQuery={libraryQuery}
+                sortBy={sortBy}
+                counts={counts}
+                rereadCount={rereadEntries.length}
+                onStatusFilterChange={setStatusFilter}
+                onLibraryQueryChange={setLibraryQuery}
+                onSortByChange={setSortBy}
+                onUpdateStatus={updateStatus}
+                onQuickProgress={handleQuickProgress}
+                onStartReread={handleStartReread}
+                onExportCsv={handleExportCsv}
+                onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
+                onRemoveEntry={removeBook}
+              />
+            </div>
+          )}
+
+          {activeTab === 'rereads' && (
+            <div
+              id="panel-rereads"
+              role="tabpanel"
+              aria-labelledby="tab-rereads"
+              className="section-tab-panel"
+            >
+              <RereadingSection
+                entries={rereadEntries}
+                hasFinishedBooks={counts.finished > 0}
+                busy={busy}
+                standalone
+                onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
+                onStartReread={handleStartReread}
+              />
+            </div>
+          )}
+
+          {activeTab === 'discover' && (
+            <div
+              id="panel-discover"
+              role="tabpanel"
+              aria-labelledby="tab-discover"
+              className="section-tab-panel"
+            >
+              <SearchResults
+                results={results}
+                existingOpenLibraryIds={existingOpenLibraryIds}
+                busy={busy}
+                onPreviewBook={(book) => setPreviewBook(book)}
+                onAddBook={(book) => setPendingAddBook(book)}
+                onClear={() => setResults([])}
+              />
+              <RecommendationsSection
+                items={recommendations}
+                basedOn={recommendationsBasedOn}
+                loading={recommendationsLoading}
+                error={recommendationsError}
+                existingOpenLibraryIds={existingOpenLibraryIds}
+                busy={busy}
+                flush={results.length === 0}
+                onRefresh={refreshRecommendations}
+                onPreviewBook={(book) => setPreviewBook(book)}
+                onAddBook={(book) => setPendingAddBook(book)}
+              />
+            </div>
+          )}
         </section>
       )}
 

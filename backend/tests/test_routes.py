@@ -25,6 +25,7 @@ class RouteContractTests(unittest.TestCase):
             ("GET", "/users/me"),
             ("POST", "/auth/login"),
             ("GET", "/books/search"),
+            ("GET", "/books/{open_library_id}"),
             ("GET", "/library"),
             ("POST", "/library"),
             ("GET", "/library/{entry_id}"),
@@ -78,6 +79,69 @@ class RouteContractTests(unittest.TestCase):
             health(db)
 
         self.assertEqual(context.exception.status_code, 503)
+
+    def test_catalog_book_preview_backfills_description_and_returns_reviews(self):
+        from unittest.mock import patch
+
+        import app.models
+        from app.database.session import Base
+        from app.integrations.open_library import WorkDetails
+        from app.models.book import Book
+        from app.models.library import Library
+        from app.models.review import Review
+        from app.models.user import User
+        from app.routers.books import get_catalog_book_preview
+
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        try:
+            with Session(engine) as db:
+                user = User(
+                    username="reader",
+                    email="reader@example.com",
+                    hashed_password="hash",
+                )
+                book = Book(
+                    api_id="openlibrary:OL27482W",
+                    source="openlibrary",
+                    title="The Hobbit",
+                    description=None,
+                )
+                db.add_all([user, book])
+                db.flush()
+                entry = Library(user_id=user.id, book_id=book.id)
+                review = Review(
+                    user_id=user.id,
+                    book_id=book.id,
+                    rating=5,
+                    content="A classic adventure.",
+                )
+                db.add_all([entry, review])
+                db.commit()
+
+                with patch(
+                    "app.routers.books.get_work_details",
+                    return_value=WorkDetails(
+                        description="Bilbo embarks on a quest.",
+                        subjects=["Fantasy"],
+                    ),
+                ):
+                    preview = get_catalog_book_preview("OL27482W", db, user)
+
+                self.assertEqual(preview.description, "Bilbo embarks on a quest.")
+                self.assertEqual(preview.subjects, ["Fantasy"])
+                self.assertTrue(preview.in_library)
+                self.assertEqual(preview.library_entry_id, entry.id)
+                self.assertEqual(preview.average_rating, 5.0)
+                self.assertEqual(preview.review_count, 1)
+                self.assertEqual(preview.reviews[0].content, "A classic adventure.")
+                self.assertEqual(
+                    db.get(Book, book.id).description,
+                    "Bilbo embarks on a quest.",
+                )
+        finally:
+            Base.metadata.drop_all(engine)
+            engine.dispose()
 
 
 if __name__ == "__main__":

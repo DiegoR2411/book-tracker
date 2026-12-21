@@ -39,7 +39,7 @@ class LibraryService:
     ) -> list[LibraryEntryResponse]:
         statement = (
             select(Library)
-            .options(_entry_load_options())
+            .options(*_entry_load_options())
             .where(Library.user_id == user.id)
             .order_by(Library.added_at.desc(), Library.id.desc())
         )
@@ -60,7 +60,7 @@ class LibraryService:
         statement = (
             select(Library)
             .options(
-                _entry_load_options(),
+                *_entry_load_options(),
                 joinedload(Library.book)
                 .selectinload(Book.reviews)
                 .joinedload(Review.user),
@@ -121,6 +121,7 @@ class LibraryService:
                 api_id=api_id,
                 source="openlibrary",
                 title=book_data.title,
+                description=book_data.description,
                 publication_year=book_data.publication_year,
                 cover_url=book_data.cover_url,
                 isbn=book_data.isbn,
@@ -327,7 +328,7 @@ class LibraryService:
     ) -> Library | None:
         return db.scalar(
             select(Library)
-            .options(_entry_load_options())
+            .options(*_entry_load_options())
             .where(Library.id == entry_id, Library.user_id == user_id)
         )
 
@@ -344,13 +345,26 @@ class LibraryService:
 
 
 def _entry_load_options():
-    return joinedload(Library.book).selectinload(Book.book_authors).joinedload(
-        BookAuthor.author
+    return (
+        joinedload(Library.book)
+        .selectinload(Book.book_authors)
+        .joinedload(BookAuthor.author),
+        joinedload(Library.book).selectinload(Book.reviews),
     )
 
 
 def _to_response(entry: Library) -> LibraryEntryResponse:
     book = entry.book
+    ratings = [review.rating for review in book.reviews if review.rating is not None]
+    average_rating = round(sum(ratings) / len(ratings), 1) if ratings else None
+    user_rating = next(
+        (
+            review.rating
+            for review in book.reviews
+            if review.user_id == entry.user_id
+        ),
+        None,
+    )
     return LibraryEntryResponse(
         id=entry.id,
         status=entry.status,
@@ -359,6 +373,7 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
         added_at=entry.added_at,
         start_date=entry.start_date,
         finish_date=entry.finish_date,
+        user_rating=user_rating,
         book=BookResponse(
             id=book.id,
             open_library_id=(
@@ -370,11 +385,14 @@ def _to_response(entry: Library) -> LibraryEntryResponse:
             author_names=[
                 book_author.author.name for book_author in book.book_authors
             ],
+            description=book.description,
             publication_year=book.publication_year,
             cover_url=book.cover_url,
             isbn=book.isbn,
             language=book.language,
             total_pages=book.total_pages,
+            average_rating=average_rating,
+            review_count=len(book.reviews),
         ),
     )
 

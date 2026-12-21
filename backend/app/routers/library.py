@@ -7,7 +7,7 @@ from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.library import get_library_service
 from app.enums.reading_status import ReadingStatus
-from app.integrations.open_library import get_book
+from app.integrations.open_library import get_book_with_details
 from app.models.user import User
 from app.schemas.library import (
     AddLibraryBookRequest,
@@ -65,7 +65,7 @@ def add_book_to_library(
         db,
         current_user,
         request.open_library_id,
-        get_book,
+        lambda open_library_id: get_book_with_details(open_library_id)[0],
     )
 
 

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import json
 import re
 from urllib.error import HTTPError, URLError
@@ -12,6 +13,7 @@ from app.exceptions.books import (
 from app.schemas.books import OpenLibraryBook
 
 SEARCH_URL = "https://openlibrary.org/search.json"
+WORK_URL_TEMPLATE = "https://openlibrary.org/works/{open_library_id}.json"
 SEARCH_FIELDS = (
     "key,title,author_name,first_publish_year,cover_i,isbn,language,"
     "number_of_pages_median"
@@ -19,17 +21,26 @@ SEARCH_FIELDS = (
 WORK_ID_PATTERN = re.compile(r"^/works/(OL[0-9]+W)$")
 REQUEST_TIMEOUT_SECONDS = 5
 MAX_RESPONSE_BYTES = 1_000_000
+MAX_DESCRIPTION_CHARS = 5000
+MAX_SUBJECTS = 8
 USER_AGENT = "BookTracker/0.1 (https://github.com/DiegoR2411/book-tracker)"
 
 
-def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
-    url = f"{SEARCH_URL}?{urlencode({'q': query, 'fields': SEARCH_FIELDS, 'limit': limit})}"
+@dataclass(frozen=True)
+class WorkDetails:
+    description: str | None
+    subjects: list[str]
+
+
+def _fetch_json(url: str) -> dict:
     request = Request(url, headers={"User-Agent": USER_AGENT})
 
     try:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             response_body = response.read(MAX_RESPONSE_BYTES + 1)
     except HTTPError as exc:
+        if exc.code == 404:
+            raise CatalogBookNotFoundError from exc
         raise BookCatalogUnavailableError from exc
     except URLError as exc:
         if isinstance(exc.reason, TimeoutError):
@@ -46,7 +57,16 @@ def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise BookCatalogUnavailableError from exc
 
-    if not isinstance(payload, dict) or not isinstance(payload.get("docs"), list):
+    if not isinstance(payload, dict):
+        raise BookCatalogUnavailableError
+
+    return payload
+
+
+def search_books(query: str, limit: int = 10) -> list[OpenLibraryBook]:
+    url = f"{SEARCH_URL}?{urlencode({'q': query, 'fields': SEARCH_FIELDS, 'limit': limit})}"
+    payload = _fetch_json(url)
+    if not isinstance(payload.get("docs"), list):
         raise BookCatalogUnavailableError
 
     return [
@@ -61,6 +81,73 @@ def get_book(open_library_id: str) -> OpenLibraryBook:
     if not books or books[0].open_library_id != open_library_id:
         raise CatalogBookNotFoundError
     return books[0]
+
+
+def get_work_details(open_library_id: str) -> WorkDetails:
+    url = WORK_URL_TEMPLATE.format(open_library_id=open_library_id)
+    payload = _fetch_json(url)
+    return WorkDetails(
+        description=_parse_description(payload.get("description")),
+        subjects=_parse_subjects(payload.get("subjects")),
+    )
+
+
+def get_book_with_details(open_library_id: str) -> tuple[OpenLibraryBook, list[str]]:
+    book = get_book(open_library_id)
+    try:
+        details = get_work_details(open_library_id)
+    except (BookCatalogTimeoutError, BookCatalogUnavailableError, CatalogBookNotFoundError):
+        return book, []
+
+    if details.description is None:
+        return book, details.subjects
+
+    return book.model_copy(update={"description": details.description}), details.subjects
+
+
+def _parse_description(raw: object) -> str | None:
+    text: str | None = None
+    if isinstance(raw, str):
+        text = raw
+    elif isinstance(raw, dict) and isinstance(raw.get("value"), str):
+        text = raw["value"]
+
+    if text is None:
+        return None
+
+    normalized = text.replace("\r\n", "\n").strip()
+    if not normalized:
+        return None
+
+    if len(normalized) > MAX_DESCRIPTION_CHARS:
+        normalized = normalized[: MAX_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return normalized
+
+
+def _parse_subjects(raw: object) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        subject = item.strip()
+        if not subject or len(subject) > 48:
+            continue
+        if ":" in subject or "=" in subject or "--" in subject:
+            continue
+        lower = subject.lower()
+        if lower in {"accessible book", "protected daisy", "in library", "lending library"}:
+            continue
+        if lower in seen:
+            continue
+        seen.add(lower)
+        cleaned.append(subject)
+        if len(cleaned) >= MAX_SUBJECTS:
+            break
+    return cleaned
 
 
 def _parse_document(document: object) -> OpenLibraryBook | None:

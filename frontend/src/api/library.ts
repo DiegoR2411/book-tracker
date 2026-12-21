@@ -1,4 +1,5 @@
 import type {
+  BookPreview,
   LibraryBookDetail,
   LibraryEntry,
   ReadingStatus,
@@ -12,6 +13,17 @@ export function searchCatalogBooks(
 ): Promise<SearchResponse> {
   return apiRequest<SearchResponse>(
     `/books/search?q=${encodeURIComponent(query)}`,
+    {},
+    token,
+  )
+}
+
+export function getCatalogBookPreview(
+  openLibraryId: string,
+  token: string,
+): Promise<BookPreview> {
+  return apiRequest<BookPreview>(
+    `/books/${encodeURIComponent(openLibraryId)}`,
     {},
     token,
   )

@@ -11,6 +11,7 @@ import {
 } from './api/library'
 import { AuthCard } from './components/AuthCard'
 import { BookDetailModal } from './components/BookDetailModal'
+import { BookPreviewModal } from './components/BookPreviewModal'
 import { Header } from './components/Header'
 import { LibraryGrid } from './components/LibraryGrid'
 import { SearchResults } from './components/SearchResults'
@@ -18,6 +19,7 @@ import type {
   ApiStatus,
   AuthMode,
   LibraryEntry,
+  LibrarySort,
   OpenLibraryBook,
   ReadingStatus,
   StatusFilter,
@@ -42,7 +44,9 @@ function App() {
   const [library, setLibrary] = useState<LibraryEntry[]>([])
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [libraryQuery, setLibraryQuery] = useState('')
+  const [sortBy, setSortBy] = useState<LibrarySort>('recent')
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
+  const [previewBook, setPreviewBook] = useState<OpenLibraryBook | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -183,8 +187,10 @@ function App() {
     setToken(null)
     setResults([])
     setSelectedEntryId(null)
+    setPreviewBook(null)
     setStatusFilter('all')
     setLibraryQuery('')
+    setSortBy('recent')
     setError('')
     setNotice('')
   }
@@ -197,22 +203,54 @@ function App() {
     { want_to_read: 0, reading: 0, finished: 0, dropped: 0, on_hold: 0 },
   )
 
-  const existingOpenLibraryIds = new Set(
-    library
-      .map((entry) => entry.book.open_library_id)
-      .filter((id): id is string => Boolean(id)),
-  )
+  const totalPagesRead = library.reduce((sum, entry) => sum + entry.current_page, 0)
+
+  const entryIdByOpenLibraryId = new Map<string, number>()
+  for (const entry of library) {
+    if (entry.book.open_library_id) {
+      entryIdByOpenLibraryId.set(entry.book.open_library_id, entry.id)
+    }
+  }
+  const existingOpenLibraryIds = new Set(entryIdByOpenLibraryId.keys())
 
   const normalizedFilter = libraryQuery.trim().toLowerCase()
-  const filteredLibrary = library.filter((entry) => {
-    if (statusFilter !== 'all' && entry.status !== statusFilter) return false
-    if (!normalizedFilter) return true
-    const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
-    const authorMatch = entry.book.author_names.some((name) =>
-      name.toLowerCase().includes(normalizedFilter),
-    )
-    return titleMatch || authorMatch
-  })
+  const filteredLibrary = library
+    .filter((entry) => {
+      if (statusFilter !== 'all' && entry.status !== statusFilter) return false
+      if (!normalizedFilter) return true
+      const titleMatch = entry.book.title.toLowerCase().includes(normalizedFilter)
+      const authorMatch = entry.book.author_names.some((name) =>
+        name.toLowerCase().includes(normalizedFilter),
+      )
+      return titleMatch || authorMatch
+    })
+    .slice()
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'title':
+          return a.book.title.localeCompare(b.book.title, 'es')
+        case 'author':
+          return (a.book.author_names[0] ?? 'zzz').localeCompare(
+            b.book.author_names[0] ?? 'zzz',
+            'es',
+          )
+        case 'progress': {
+          const pctA = a.book.total_pages ? a.current_page / a.book.total_pages : -1
+          const pctB = b.book.total_pages ? b.current_page / b.book.total_pages : -1
+          return pctB - pctA || b.current_page - a.current_page
+        }
+        case 'rating': {
+          const rA = a.user_rating ?? a.book.average_rating ?? -1
+          const rB = b.user_rating ?? b.book.average_rating ?? -1
+          return rB - rA
+        }
+        case 'year':
+          return (b.book.publication_year ?? -9999) - (a.book.publication_year ?? -9999)
+        case 'recent':
+        default:
+          return 0
+      }
+    })
 
   return (
     <main className="app-shell container-fluid px-3 px-md-4 px-xl-5" data-theme={theme}>
@@ -288,6 +326,11 @@ function App() {
               <span>
                 <i className="dot dot-dropped" /> {counts.dropped} abandonados
               </span>
+              {totalPagesRead > 0 && (
+                <span className="pages-summary">
+                  · {totalPagesRead.toLocaleString('es-ES')} págs. leídas
+                </span>
+              )}
             </div>
           </div>
 
@@ -316,6 +359,7 @@ function App() {
             results={results}
             existingOpenLibraryIds={existingOpenLibraryIds}
             busy={busy}
+            onPreviewBook={(book) => setPreviewBook(book)}
             onAddBook={addBook}
           />
           <LibraryGrid
@@ -323,14 +367,32 @@ function App() {
             filteredLibrary={filteredLibrary}
             statusFilter={statusFilter}
             libraryQuery={libraryQuery}
+            sortBy={sortBy}
             counts={counts}
             onStatusFilterChange={setStatusFilter}
             onLibraryQueryChange={setLibraryQuery}
+            onSortByChange={setSortBy}
             onUpdateStatus={updateStatus}
             onSelectEntry={(entry) => setSelectedEntryId(entry.id)}
             onRemoveEntry={removeBook}
           />
         </section>
+      )}
+
+      {previewBook !== null && token && (
+        <BookPreviewModal
+          key={previewBook.open_library_id}
+          book={previewBook}
+          token={token}
+          inLibraryEntryId={entryIdByOpenLibraryId.get(previewBook.open_library_id) ?? null}
+          busy={busy}
+          onClose={() => setPreviewBook(null)}
+          onAddBook={addBook}
+          onOpenLibraryEntry={(entryId) => {
+            setPreviewBook(null)
+            setSelectedEntryId(entryId)
+          }}
+        />
       )}
 
       {selectedEntryId !== null && token && (

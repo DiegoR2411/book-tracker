@@ -21,6 +21,7 @@ class LibraryEntryResponse(BaseModel):
     added_at: datetime
     start_date: date | None
     finish_date: date | None
+    user_rating: int | None = None
     book: BookResponse
 
 

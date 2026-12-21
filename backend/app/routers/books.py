@@ -1,11 +1,28 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.database.session import get_db
 from app.dependencies.auth import get_current_user
-from app.integrations.open_library import search_books
+from app.exceptions.books import (
+    BookCatalogTimeoutError,
+    BookCatalogUnavailableError,
+    CatalogBookNotFoundError,
+)
+from app.integrations.open_library import (
+    get_book_with_details,
+    get_work_details,
+    search_books,
+)
+from app.models.book import Book
+from app.models.book_author import BookAuthor
+from app.models.library import Library
+from app.models.review import Review
 from app.models.user import User
-from app.schemas.books import BookSearchResponse
+from app.schemas.books import BookPreviewResponse, BookSearchResponse
+from app.schemas.reviews import ReviewResponse
 
 router = APIRouter(prefix="/books", tags=["books"])
 
@@ -24,3 +41,99 @@ def search_catalog(
         )
 
     return BookSearchResponse(results=search_books(query, limit))
+
+
+@router.get("/{open_library_id}", response_model=BookPreviewResponse)
+def get_catalog_book_preview(
+    open_library_id: Annotated[str, Path(pattern=r"^OL[0-9]+W$", max_length=20)],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BookPreviewResponse:
+    api_id = f"openlibrary:{open_library_id}"
+    local_book = db.scalar(
+        select(Book)
+        .options(
+            selectinload(Book.book_authors).joinedload(BookAuthor.author),
+            selectinload(Book.reviews).joinedload(Review.user),
+        )
+        .where(Book.api_id == api_id)
+    )
+
+    subjects: list[str] = []
+    if local_book is not None:
+        description = local_book.description
+        try:
+            work_details = get_work_details(open_library_id)
+            subjects = work_details.subjects
+            if description is None and work_details.description is not None:
+                local_book.description = work_details.description
+                description = work_details.description
+                db.commit()
+        except (
+            BookCatalogTimeoutError,
+            BookCatalogUnavailableError,
+            CatalogBookNotFoundError,
+        ):
+            pass
+
+        entry = db.scalar(
+            select(Library).where(
+                Library.user_id == current_user.id,
+                Library.book_id == local_book.id,
+            )
+        )
+        reviews = [
+            ReviewResponse(
+                id=review.id,
+                user_id=review.user_id,
+                username=review.user.username,
+                book_id=review.book_id,
+                rating=review.rating,
+                content=review.content,
+                contains_spoilers=review.contains_spoilers,
+                created_at=review.created_at,
+                updated_at=review.updated_at,
+            )
+            for review in sorted(
+                local_book.reviews,
+                key=lambda review: (review.created_at, review.id),
+                reverse=True,
+            )
+        ]
+        ratings = [review.rating for review in local_book.reviews if review.rating is not None]
+        average_rating = round(sum(ratings) / len(ratings), 1) if ratings else None
+
+        return BookPreviewResponse(
+            open_library_id=open_library_id,
+            title=local_book.title,
+            author_names=[
+                book_author.author.name for book_author in local_book.book_authors
+            ],
+            description=description,
+            subjects=subjects,
+            publication_year=local_book.publication_year,
+            cover_url=local_book.cover_url,
+            isbn=local_book.isbn,
+            language=local_book.language,
+            total_pages=local_book.total_pages,
+            catalog_book_id=local_book.id,
+            in_library=entry is not None,
+            library_entry_id=entry.id if entry is not None else None,
+            average_rating=average_rating,
+            review_count=len(reviews),
+            reviews=reviews,
+        )
+
+    remote_book, subjects = get_book_with_details(open_library_id)
+    return BookPreviewResponse(
+        open_library_id=remote_book.open_library_id,
+        title=remote_book.title,
+        author_names=remote_book.author_names,
+        description=remote_book.description,
+        subjects=subjects,
+        publication_year=remote_book.publication_year,
+        cover_url=remote_book.cover_url,
+        isbn=remote_book.isbn,
+        language=remote_book.language,
+        total_pages=remote_book.total_pages,
+    )

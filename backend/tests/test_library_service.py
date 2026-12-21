@@ -410,6 +410,46 @@ class LibraryServiceTests(unittest.TestCase):
         self.assertEqual(len(paged), 1)
         self.assertIn(paged[0].id, {first.id, second.id, third.id})
 
+    def test_add_book_persists_description_and_exposes_review_ratings(self):
+        from app.schemas.reviews import ReviewCreateRequest
+        from app.services.reviews import ReviewService
+
+        entry = self.service.add_book(
+            self.db,
+            self.user,
+            OpenLibraryBook(
+                open_library_id="OL27482W",
+                title="The Hobbit",
+                description="Bilbo Baggins goes on an unexpected journey.",
+            ),
+        )
+        self.assertEqual(
+            entry.book.description,
+            "Bilbo Baggins goes on an unexpected journey.",
+        )
+        self.assertIsNone(entry.user_rating)
+        self.assertIsNone(entry.book.average_rating)
+        self.assertEqual(entry.book.review_count, 0)
+
+        reviews = ReviewService()
+        reviews.create(
+            self.db,
+            self.user,
+            entry.book.id,
+            ReviewCreateRequest(rating=5, content="Loved it"),
+        )
+        reviews.create(
+            self.db,
+            self.other_user,
+            entry.book.id,
+            ReviewCreateRequest(rating=4, content="Great classic"),
+        )
+
+        refreshed = self.service.list_entries(self.db, self.user)[0]
+        self.assertEqual(refreshed.user_rating, 5)
+        self.assertEqual(refreshed.book.average_rating, 4.5)
+        self.assertEqual(refreshed.book.review_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

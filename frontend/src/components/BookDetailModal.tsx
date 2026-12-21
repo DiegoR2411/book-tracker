@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
+  getCatalogBookPreview,
   getLibraryEntryDetail,
   removeLibraryEntry,
   updateLibraryDates,
@@ -69,6 +70,8 @@ export function BookDetailModal({
   const [spoilersInput, setSpoilersInput] = useState(false)
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({})
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [expandedSynopsis, setExpandedSynopsis] = useState(false)
+  const [loadingSynopsis, setLoadingSynopsis] = useState(false)
 
   const todayUtc = getTodayUtcDate()
 
@@ -201,6 +204,58 @@ export function BookDetailModal({
     }
   }
 
+  function buildEntryWithReviews(base: LibraryBookDetail, reviews: Review[]): LibraryBookDetail {
+    const ratings = reviews
+      .map((review) => review.rating)
+      .filter((rating): rating is number => rating !== null)
+    const averageRating =
+      ratings.length > 0
+        ? Math.round((ratings.reduce((sum, value) => sum + value, 0) / ratings.length) * 10) / 10
+        : null
+    const ownRating = currentUser
+      ? (reviews.find((review) => review.user_id === currentUser.id)?.rating ?? null)
+      : base.user_rating
+
+    return {
+      ...base,
+      user_rating: ownRating,
+      book: {
+        ...base.book,
+        average_rating: averageRating,
+        review_count: reviews.length,
+      },
+      reviews,
+    }
+  }
+
+  async function handleFetchSynopsis() {
+    if (!detail?.book.open_library_id) return
+    setLoadingSynopsis(true)
+    setError('')
+    setNotice('')
+    try {
+      const preview = await getCatalogBookPreview(detail.book.open_library_id, token)
+      if (!preview.description) {
+        setNotice('Open Library no tiene una sinopsis disponible para esta obra.')
+        return
+      }
+      const nextDetail: LibraryBookDetail = {
+        ...detail,
+        book: {
+          ...detail.book,
+          description: preview.description,
+        },
+      }
+      setDetail(nextDetail)
+      onEntryUpdated(nextDetail)
+      setNotice('Sinopsis cargada y guardada.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo cargar la sinopsis')
+    } finally {
+      setLoadingSynopsis(false)
+    }
+  }
+
   async function handleSaveReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!detail) return
@@ -221,24 +276,21 @@ export function BookDetailModal({
       }
       if (myReview) {
         const updated = await updateBookReview(detail.book.id, myReview.id, payload, token)
-        setDetail((current) =>
-          current
-            ? {
-                ...current,
-                reviews: current.reviews.map((item) =>
-                  item.id === updated.id ? updated : item,
-                ),
-              }
-            : current,
+        const nextReviews = detail.reviews.map((item) =>
+          item.id === updated.id ? updated : item,
         )
+        const nextDetail = buildEntryWithReviews(detail, nextReviews)
+        setDetail(nextDetail)
+        onEntryUpdated(nextDetail)
         syncReviewForm(updated)
         setEditingReview(false)
         setNotice('Reseña actualizada.')
       } else {
         const created = await createBookReview(detail.book.id, payload, token)
-        setDetail((current) =>
-          current ? { ...current, reviews: [created, ...current.reviews] } : current,
-        )
+        const nextReviews = [created, ...detail.reviews]
+        const nextDetail = buildEntryWithReviews(detail, nextReviews)
+        setDetail(nextDetail)
+        onEntryUpdated(nextDetail)
         syncReviewForm(created)
         setEditingReview(false)
         setNotice('Reseña publicada.')
@@ -257,14 +309,10 @@ export function BookDetailModal({
     setNotice('')
     try {
       await deleteBookReview(detail.book.id, myReview.id, token)
-      setDetail((current) =>
-        current
-          ? {
-              ...current,
-              reviews: current.reviews.filter((item) => item.id !== myReview.id),
-            }
-          : current,
-      )
+      const nextReviews = detail.reviews.filter((item) => item.id !== myReview.id)
+      const nextDetail = buildEntryWithReviews(detail, nextReviews)
+      setDetail(nextDetail)
+      onEntryUpdated(nextDetail)
       syncReviewForm(undefined)
       setEditingReview(false)
       setNotice('Reseña eliminada.')
@@ -348,9 +396,16 @@ export function BookDetailModal({
             <div className="detail-hero">
               <BookCover book={detail.book} />
               <div className="detail-hero-info">
-                <span className={`status-pill status-${detail.status}`}>
-                  {statusLabels[detail.status]}
-                </span>
+                <div className="preview-badges">
+                  <span className={`status-pill status-${detail.status}`}>
+                    {statusLabels[detail.status]}
+                  </span>
+                  {detail.book.average_rating !== null && (
+                    <span className="rating-pill">
+                      ★ {detail.book.average_rating.toFixed(1)} ({detail.book.review_count})
+                    </span>
+                  )}
+                </div>
                 <h2 id="book-detail-title">{detail.book.title}</h2>
                 <p className="detail-authors">
                   {detail.book.author_names.join(', ') || 'Autor desconocido'}
@@ -421,6 +476,44 @@ export function BookDetailModal({
                 </div>
               </div>
             </div>
+
+            <section className="synopsis-section">
+              <div className="synopsis-header">
+                <h3>Sinopsis</h3>
+                {!detail.book.description && detail.book.open_library_id && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={loadingSynopsis}
+                    onClick={handleFetchSynopsis}
+                  >
+                    {loadingSynopsis ? 'Cargando...' : 'Cargar desde Open Library'}
+                  </button>
+                )}
+              </div>
+              {detail.book.description ? (
+                <>
+                  <p className="synopsis-text">
+                    {detail.book.description.length > 420 && !expandedSynopsis
+                      ? `${detail.book.description.slice(0, 420).trimEnd()}…`
+                      : detail.book.description}
+                  </p>
+                  {detail.book.description.length > 420 && (
+                    <button
+                      type="button"
+                      className="card-link-button"
+                      onClick={() => setExpandedSynopsis((current) => !current)}
+                    >
+                      {expandedSynopsis ? 'Ver menos' : 'Leer sinopsis completa'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="synopsis-placeholder">
+                  Sin sinopsis guardada todavía para este libro.
+                </p>
+              )}
+            </section>
 
             <div className="detail-panels row g-3">
               <div className="col-12 col-md-6">

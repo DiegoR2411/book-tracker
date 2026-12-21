@@ -9,7 +9,12 @@ from app.exceptions.books import (
     BookCatalogUnavailableError,
     CatalogBookNotFoundError,
 )
-from app.integrations.open_library import get_book, search_books
+from app.integrations.open_library import (
+    get_book,
+    get_book_with_details,
+    get_work_details,
+    search_books,
+)
 
 
 class FakeResponse:
@@ -108,6 +113,60 @@ class OpenLibrarySearchTests(unittest.TestCase):
 
         with self.assertRaises(BookCatalogTimeoutError):
             search_books("the hobbit")
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_get_work_details_parses_dict_description_and_filters_subjects(self, urlopen):
+        urlopen.return_value = FakeResponse(
+            json.dumps(
+                {
+                    "description": {
+                        "type": "/type/text",
+                        "value": "  In a hole in the ground there lived a hobbit.\r\n",
+                    },
+                    "subjects": [
+                        "Fantasy",
+                        "nyt:hardcover-fiction=2012-01-01",
+                        "Accessible book",
+                        "Adventure",
+                        "fantasy",
+                        "Middle Earth -- Fiction",
+                    ],
+                }
+            ).encode()
+        )
+
+        details = get_work_details("OL27482W")
+
+        self.assertEqual(
+            details.description,
+            "In a hole in the ground there lived a hobbit.",
+        )
+        self.assertEqual(details.subjects, ["Fantasy", "Adventure"])
+
+    @patch("app.integrations.open_library.urlopen")
+    def test_get_book_with_details_falls_back_when_work_endpoint_times_out(self, urlopen):
+        urlopen.side_effect = [
+            FakeResponse(
+                json.dumps(
+                    {
+                        "docs": [
+                            {
+                                "key": "/works/OL27482W",
+                                "title": "The Hobbit",
+                                "author_name": ["J. R. R. Tolkien"],
+                            }
+                        ]
+                    }
+                ).encode()
+            ),
+            TimeoutError(),
+        ]
+
+        book, subjects = get_book_with_details("OL27482W")
+
+        self.assertEqual(book.open_library_id, "OL27482W")
+        self.assertIsNone(book.description)
+        self.assertEqual(subjects, [])
 
 
 if __name__ == "__main__":

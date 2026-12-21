@@ -1,6 +1,7 @@
 export type AuthMode = 'login' | 'register'
 export type ReadingStatus = 'want_to_read' | 'reading' | 'finished' | 'dropped' | 'on_hold'
 export type StatusFilter = 'all' | ReadingStatus
+export type LibrarySort = 'recent' | 'title' | 'author' | 'progress' | 'rating' | 'year'
 export type ApiStatus = 'checking' | 'online' | 'offline'
 export type Theme = 'light' | 'dark'
 
@@ -27,6 +28,7 @@ export interface OpenLibraryBook {
   open_library_id: string
   title: string
   author_names: string[]
+  description?: string | null
   publication_year: number | null
   cover_url: string | null
   isbn: string | null
@@ -43,11 +45,14 @@ export interface BookResponse {
   open_library_id: string | null
   title: string
   author_names: string[]
+  description: string | null
   publication_year: number | null
   cover_url: string | null
   isbn: string | null
   language: string | null
   total_pages: number | null
+  average_rating: number | null
+  review_count: number
 }
 
 export interface LibraryEntry {
@@ -58,6 +63,7 @@ export interface LibraryEntry {
   added_at: string
   start_date: string | null
   finish_date: string | null
+  user_rating: number | null
   book: BookResponse
 }
 
@@ -80,6 +86,25 @@ export interface ReviewPayload {
 }
 
 export interface LibraryBookDetail extends LibraryEntry {
+  reviews: Review[]
+}
+
+export interface BookPreview {
+  open_library_id: string
+  title: string
+  author_names: string[]
+  description: string | null
+  subjects: string[]
+  publication_year: number | null
+  cover_url: string | null
+  isbn: string | null
+  language: string | null
+  total_pages: number | null
+  catalog_book_id: number | null
+  in_library: boolean
+  library_entry_id: number | null
+  average_rating: number | null
+  review_count: number
   reviews: Review[]
 }
 

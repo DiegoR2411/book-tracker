@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { orderedStatuses, statusLabels } from '../types/api'
-import type { LibraryEntry, ReadingStatus, StatusFilter } from '../types/api'
+import type {
+  LibraryEntry,
+  LibrarySort,
+  ReadingStatus,
+  StatusFilter,
+} from '../types/api'
 import { BookCover } from './BookCover'
 
 interface LibraryGridProps {
@@ -8,9 +13,11 @@ interface LibraryGridProps {
   filteredLibrary: LibraryEntry[]
   statusFilter: StatusFilter
   libraryQuery: string
+  sortBy: LibrarySort
   counts: Record<ReadingStatus, number>
   onStatusFilterChange: (filter: StatusFilter) => void
   onLibraryQueryChange: (value: string) => void
+  onSortByChange: (sort: LibrarySort) => void
   onUpdateStatus: (entry: LibraryEntry, status: ReadingStatus) => void
   onSelectEntry: (entry: LibraryEntry) => void
   onRemoveEntry: (entry: LibraryEntry) => Promise<void>
@@ -21,9 +28,11 @@ export function LibraryGrid({
   filteredLibrary,
   statusFilter,
   libraryQuery,
+  sortBy,
   counts,
   onStatusFilterChange,
   onLibraryQueryChange,
+  onSortByChange,
   onUpdateStatus,
   onSelectEntry,
   onRemoveEntry,
@@ -79,14 +88,29 @@ export function LibraryGrid({
             ))}
           </div>
 
-          <input
-            type="search"
-            className="library-filter-input"
-            value={libraryQuery}
-            onChange={(event) => onLibraryQueryChange(event.target.value)}
-            placeholder="Filtrar en tu biblioteca..."
-            aria-label="Filtrar libros en tu biblioteca"
-          />
+          <div className="library-controls-right">
+            <input
+              type="search"
+              className="library-filter-input"
+              value={libraryQuery}
+              onChange={(event) => onLibraryQueryChange(event.target.value)}
+              placeholder="Filtrar en tu biblioteca..."
+              aria-label="Filtrar libros en tu biblioteca"
+            />
+            <select
+              className="library-sort-select"
+              value={sortBy}
+              onChange={(event) => onSortByChange(event.target.value as LibrarySort)}
+              aria-label="Ordenar biblioteca"
+            >
+              <option value="recent">Recién agregados</option>
+              <option value="title">Título (A–Z)</option>
+              <option value="author">Autor (A–Z)</option>
+              <option value="progress">Mayor progreso</option>
+              <option value="rating">Mejor calificados</option>
+              <option value="year">Año de publicación</option>
+            </select>
+          </div>
         </div>
       )}
 
@@ -136,11 +160,22 @@ export function LibraryGrid({
                       <span className={`status-pill status-${entry.status}`}>
                         {statusLabels[entry.status]}
                       </span>
-                      {entry.re_read_count > 0 && (
-                        <span className="reread-badge" title="Relecturas">
-                          ↻ {entry.re_read_count}
-                        </span>
-                      )}
+                      <div className="card-badges-right">
+                        {entry.user_rating !== null ? (
+                          <span className="card-rating" title="Tu calificación">
+                            ★ {entry.user_rating}
+                          </span>
+                        ) : entry.book.average_rating !== null ? (
+                          <span className="card-rating card-rating-avg" title="Calificación promedio">
+                            ★ {entry.book.average_rating.toFixed(1)}
+                          </span>
+                        ) : null}
+                        {entry.re_read_count > 0 && (
+                          <span className="reread-badge" title="Relecturas">
+                            ↻ {entry.re_read_count}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <button

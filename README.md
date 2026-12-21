@@ -151,6 +151,9 @@ uses the provider's metadata.
 
 Authenticated library endpoints:
 
+- `GET /books/{open_library_id}` returns a preview of an Open Library work
+  (including its synopsis, subjects, metadata, and any existing reviews in
+  Book Tracker) before adding it to your library.
 - `POST /library` adds a book with initial status `want_to_read`; reading dates
   start as `null`, independently of when it was added. Do not send `status` in
   the add request; the `open_library_id` is the only required field.

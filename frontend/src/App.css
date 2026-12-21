@@ -680,6 +680,35 @@
   border-radius: 8px;
 }
 
+.search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 6px;
+}
+
+.search-clear-button {
+  display: inline-grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--subtle);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.search-clear-button:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
 .catalog-search-block {
   display: flex;
   flex-direction: column;

@@ -636,20 +636,53 @@ function App() {
   )
   const existingOpenLibraryIds = new Set(entryIdByOpenLibraryId.keys())
 
+  function clearCatalogSearch() {
+    setQuery('')
+    setSelectedGenre(null)
+    setResults([])
+    setNotice('')
+  }
+
   function renderCatalogSearch() {
     const canSubmit = query.trim().length >= 2 || selectedGenre !== null
+    const hasActiveSearch =
+      query.length > 0 || selectedGenre !== null || results.length > 0
+
     return (
       <div className="catalog-search-block">
         <form className="search-bar row g-2 align-items-center mx-0" onSubmit={searchBooks}>
           <span className="search-icon col-auto" aria-hidden="true">⌕</span>
-          <div className="col">
+          <div className="col search-input-wrap">
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                const nextValue = event.target.value
+                setQuery(nextValue)
+                if (!nextValue.trim() && selectedGenre === null) {
+                  setResults([])
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && hasActiveSearch) {
+                  event.preventDefault()
+                  clearCatalogSearch()
+                }
+              }}
               maxLength={100}
               placeholder={t('library.searchPlaceholder')}
               aria-label={t('library.searchAria')}
             />
+            {hasActiveSearch && (
+              <button
+                type="button"
+                className="search-clear-button"
+                onClick={clearCatalogSearch}
+                aria-label={t('library.clearSearchAria')}
+                title={t('library.clearSearchAria')}
+              >
+                ×
+              </button>
+            )}
           </div>
           <button
             className="primary-button col-12 col-sm-auto"
@@ -756,10 +789,7 @@ function App() {
             busy={busy}
             onPreviewBook={(book) => setPreviewBook(book)}
             onAddBook={(book) => setPendingAddBook(book)}
-            onClear={() => {
-              setResults([])
-              setSelectedGenre(null)
-            }}
+            onClear={clearCatalogSearch}
           />
 
           <CommunitySection
@@ -1004,10 +1034,7 @@ function App() {
                 busy={busy}
                 onPreviewBook={(book) => setPreviewBook(book)}
                 onAddBook={(book) => setPendingAddBook(book)}
-                onClear={() => {
-                  setResults([])
-                  setSelectedGenre(null)
-                }}
+                onClear={clearCatalogSearch}
               />
               <RecommendationsSection
                 items={recommendations}

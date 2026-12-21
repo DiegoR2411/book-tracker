@@ -376,6 +376,24 @@ class AuthAndUserServiceTests(unittest.TestCase):
         )
         self.assertEqual(token.token_type, "bearer")
 
+        # Changing password again revokes the previously issued refresh token
+        from app.exceptions.auth import InvalidRefreshTokenError
+        from app.schemas.auth import RefreshTokenRequest
+
+        self.user_service.change_password(
+            self.db,
+            user,
+            UserPasswordChangeRequest(
+                current_password="new-password-456",
+                new_password="newest-password-789",
+            ),
+        )
+        with self.assertRaises(InvalidRefreshTokenError):
+            self.auth_service.refresh(
+                self.db,
+                RefreshTokenRequest(refresh_token=token.refresh_token),
+            )
+
     def test_refresh_token_rotation_reuse_detection_and_logout_revocation(self):
         from app.exceptions.auth import InvalidRefreshTokenError
         from app.schemas.auth import RefreshTokenRequest

@@ -120,7 +120,7 @@ class CsvImportServiceTests(unittest.TestCase):
         booktracker_csv = (
             "Title,Authors,Status,Current Page,Total Pages,Rating,Re-reads,"
             "Start Date,Finish Date,Publication Year,ISBN\n"
-            'The Hobbit,J. R. R. Tolkien,finished,310,310,5,2,2024-01-01,2024-01-10,1937,9780547928227\n'
+            'The Hobbit,J. R. R. Tolkien,Terminado,310,310,5,2,2024-01-01,2024-01-10,1937,9780547928227\n'
         )
         summary = self.import_service.import_csv(
             self.db,

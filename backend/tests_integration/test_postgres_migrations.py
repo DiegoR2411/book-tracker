@@ -141,11 +141,28 @@ class PostgreSQLMigrationTests(unittest.TestCase):
                 )
             ).one()
             self.assertEqual(profile_row, (None, None, None, None, True))
+            for table_name in (
+                "shelves",
+                "library_shelves",
+                "reading_notes",
+                "refresh_tokens",
+                "password_reset_tokens",
+            ):
+                table_exists = connection.execute(
+                    text(
+                        "SELECT EXISTS ("
+                        "SELECT 1 FROM information_schema.tables "
+                        "WHERE table_name = :table_name"
+                        ")"
+                    ),
+                    {"table_name": table_name},
+                ).scalar_one()
+                self.assertTrue(table_exists, f"Missing migrated table: {table_name}")
             self.assertEqual(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one(),
-                "a4f1c9e203b8",
+                "d2b8f4e6190c",
             )
 
 

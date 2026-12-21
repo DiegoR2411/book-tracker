@@ -1,7 +1,7 @@
 import { statusLabels } from '../types/api'
 import type { LibraryEntry } from '../types/api'
 
-const FORMULA_PREFIXES = new Set(['=', '+', '-', '@'])
+const FORMULA_PREFIXES = new Set(['=', '+', '-', '@', '\t', '\r'])
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ''

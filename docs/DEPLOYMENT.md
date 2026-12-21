@@ -21,9 +21,19 @@ Create a production `.env` file (never commit it to Git) based on `.env.example`
    DB_ECHO=false
    TRUST_PROXY_HEADERS=true
    RATE_LIMIT_ENABLED=true
+   FRONTEND_BASE_URL=https://your-domain.com
    CORS_ORIGINS=["https://your-domain.com"]
    ```
-4. **Optional — Google Books API key**: Add `GOOGLE_BOOKS_API_KEY` from Google Cloud Console if you want higher fallback metadata quotas alongside Open Library and Wikipedia.
+4. **Password reset emails (SMTP)**: Configure SMTP so `POST /auth/forgot-password` sends real reset links (e.g., Resend SMTP, Postmark, Brevo, or Mailgun):
+   ```env
+   SMTP_HOST=smtp.example.com
+   SMTP_PORT=587
+   SMTP_USER=your-smtp-user
+   SMTP_PASSWORD=your-smtp-password
+   SMTP_FROM_EMAIL=no-reply@your-domain.com
+   SMTP_USE_TLS=true
+   ```
+5. **Optional — Google Books API key**: Add `GOOGLE_BOOKS_API_KEY` from Google Cloud Console if you want higher fallback metadata quotas alongside Open Library and Wikipedia.
 
 ---
 

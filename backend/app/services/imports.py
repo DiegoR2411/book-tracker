@@ -455,13 +455,13 @@ def _parse_status(
     status_value: str | None,
 ) -> ReadingStatus:
     raw = (exclusive_shelf or status_value or "").strip().lower()
-    if raw in {"read", "finished"}:
+    if raw in {"read", "finished", "terminado"}:
         return ReadingStatus.FINISHED
-    if raw in {"currently-reading", "reading"}:
+    if raw in {"currently-reading", "reading", "leyendo", "releyendo", "re-reading"}:
         return ReadingStatus.READING
-    if raw in {"on-hold", "on_hold"}:
+    if raw in {"on-hold", "on_hold", "on hold", "en pausa"}:
         return ReadingStatus.ON_HOLD
-    if raw in {"did-not-finish", "dnf", "dropped"}:
+    if raw in {"did-not-finish", "dnf", "dropped", "abandonado"}:
         return ReadingStatus.DROPPED
     return ReadingStatus.WANT_TO_READ
 

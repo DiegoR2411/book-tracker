@@ -11,11 +11,14 @@ UsernameStr = Annotated[
         min_length=3,
         max_length=50,
         strip_whitespace=True,
+        pattern=r"^[A-Za-z0-9._-]+$",
     ),
 ]
 
 
 class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     username: UsernameStr
     email: EmailStr
     password: Annotated[

@@ -159,15 +159,20 @@ class LibraryService:
 
         cleaned_query = query.strip().lower() if query else ""
         if cleaned_query:
-            pattern = f"%{cleaned_query}%"
+            escaped = (
+                cleaned_query.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
             author_match = (
                 select(BookAuthor.book_id)
                 .join(Author, Author.id == BookAuthor.author_id)
-                .where(func.lower(Author.name).like(pattern))
+                .where(func.lower(Author.name).like(pattern, escape="\\"))
             )
             statement = statement.where(
                 or_(
-                    func.lower(Book.title).like(pattern),
+                    func.lower(Book.title).like(pattern, escape="\\"),
                     Book.id.in_(author_match),
                 )
             )

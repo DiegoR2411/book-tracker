@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     db_echo: bool = False
 
     secret_key: str
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 30
     password_reset_expire_minutes: int = 30

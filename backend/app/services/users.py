@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -11,6 +11,7 @@ from app.exceptions.users import (
     UsernameAlreadyExistsError,
     UserNotFoundError,
 )
+from app.models.auth_token import RefreshToken
 from app.models.book import Book
 from app.models.book_author import BookAuthor
 from app.models.library import Library
@@ -141,7 +142,16 @@ class UserService:
     ) -> None:
         if not verify_password(payload.current_password, user.hashed_password):
             raise InvalidCredentialsError()
+        now = datetime.now(timezone.utc)
         user.hashed_password = hash_password(payload.new_password)
+        db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user.id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
         db.commit()
 
     def get_public_profile(

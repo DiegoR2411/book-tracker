@@ -122,5 +122,128 @@ class RateLimiterTests(unittest.TestCase):
         self.assertIn("Retry-After", exc_info.exception.headers)
 
 
+class SecurityAndValidationHardeningTests(unittest.TestCase):
+    def test_config_rejects_unsafe_jwt_algorithms(self):
+        with self.assertRaises(ValidationError):
+            Settings(
+                _env_file=None,
+                **_base_settings_kwargs(algorithm="none"),
+            )
+
+    def test_user_and_login_schemas_forbid_extra_fields_and_invalid_usernames(self):
+        from app.schemas.auth import LoginRequest
+        from app.schemas.users import UserCreate
+
+        with self.assertRaises(ValidationError):
+            UserCreate(
+                username="bad/name",
+                email="user@example.com",
+                password="password123",
+            )
+
+        with self.assertRaises(ValidationError):
+            UserCreate(
+                username="has space",
+                email="user@example.com",
+                password="password123",
+            )
+
+        with self.assertRaises(ValidationError):
+            UserCreate(
+                username="valid_user",
+                email="user@example.com",
+                password="password123",
+                is_admin=True,  # type: ignore[call-arg]
+            )
+
+        with self.assertRaises(ValidationError):
+            LoginRequest(
+                email="user@example.com",
+                password="password123",
+                extra_field="unexpected",  # type: ignore[call-arg]
+            )
+
+    def test_search_escapes_like_wildcards(self):
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import Session
+
+        import app.models  # noqa: F401
+        from app.database.session import Base
+        from app.models.book import Book
+        from app.models.library import Library
+        from app.models.user import User
+        from app.services.community import CommunityService
+        from app.services.library import LibraryService
+
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        try:
+            with Session(engine) as db:
+                user = User(
+                    username="reader",
+                    email="reader@example.com",
+                    hashed_password="hash",
+                )
+                book_normal = Book(
+                    api_id="openlibrary:OL1W",
+                    source="openlibrary",
+                    title="Normal Book",
+                )
+                book_percent = Book(
+                    api_id="openlibrary:OL2W",
+                    source="openlibrary",
+                    title="100% Pure Fiction",
+                )
+                db.add_all([user, book_normal, book_percent])
+                db.flush()
+                db.add_all(
+                    [
+                        Library(user_id=user.id, book_id=book_normal.id),
+                        Library(user_id=user.id, book_id=book_percent.id),
+                    ]
+                )
+                db.commit()
+
+                # Literal '%' should only match the book containing '%', not all books
+                lib_page = LibraryService().list_entries_page(db, user, query="%")
+                self.assertEqual(lib_page.total, 1)
+                self.assertEqual(lib_page.items[0].book.title, "100% Pure Fiction")
+
+                comm_books = CommunityService().browse(db, section="books", query="%")
+                self.assertEqual(comm_books.total, 1)
+                self.assertEqual(comm_books.books[0].title, "100% Pure Fiction")
+        finally:
+            Base.metadata.drop_all(engine)
+            engine.dispose()
+
+    def test_all_protected_endpoints_require_authentication(self):
+        from app.main import app
+
+        openapi_paths = app.openapi()["paths"]
+        public_routes = {
+            ("GET", "/"),
+            ("GET", "/health"),
+            ("POST", "/users"),
+            ("POST", "/auth/login"),
+            ("POST", "/auth/refresh"),
+            ("POST", "/auth/logout"),
+            ("POST", "/auth/forgot-password"),
+            ("POST", "/auth/reset-password"),
+        }
+
+        for path, operations in openapi_paths.items():
+            for method, operation in operations.items():
+                method_upper = method.upper()
+                if method_upper not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+                    continue
+                if (method_upper, path) in public_routes:
+                    continue
+                self.assertIn(
+                    "security",
+                    operation,
+                    f"Route {method_upper} {path} is missing authentication security dependency",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

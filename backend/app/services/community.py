@@ -74,15 +74,15 @@ class CommunityService:
     ) -> tuple[int, list[CommunityBookItem]]:
         base = select(Book.id)
         if query:
-            pattern = f"%{query.lower()}%"
+            pattern = _like_pattern(query)
             author_match = (
                 select(BookAuthor.book_id)
                 .join(Author, Author.id == BookAuthor.author_id)
-                .where(func.lower(Author.name).like(pattern))
+                .where(func.lower(Author.name).like(pattern, escape="\\"))
             )
             base = base.where(
                 or_(
-                    func.lower(Book.title).like(pattern),
+                    func.lower(Book.title).like(pattern, escape="\\"),
                     Book.id.in_(author_match),
                 )
             )
@@ -119,12 +119,16 @@ class CommunityService:
 
         filters = [User.is_public.is_(True)]
         if query:
-            pattern = f"%{query.lower()}%"
+            pattern = _like_pattern(query)
             filters.append(
                 or_(
-                    func.lower(User.username).like(pattern),
-                    func.lower(func.coalesce(User.display_name, "")).like(pattern),
-                    func.lower(func.coalesce(User.favorite_genre, "")).like(pattern),
+                    func.lower(User.username).like(pattern, escape="\\"),
+                    func.lower(func.coalesce(User.display_name, "")).like(
+                        pattern, escape="\\"
+                    ),
+                    func.lower(func.coalesce(User.favorite_genre, "")).like(
+                        pattern, escape="\\"
+                    ),
                 )
             )
 
@@ -163,12 +167,14 @@ class CommunityService:
             .where(User.is_public.is_(True))
         )
         if query:
-            pattern = f"%{query.lower()}%"
+            pattern = _like_pattern(query)
             base = base.where(
                 or_(
-                    func.lower(Book.title).like(pattern),
-                    func.lower(User.username).like(pattern),
-                    func.lower(func.coalesce(Review.content, "")).like(pattern),
+                    func.lower(Book.title).like(pattern, escape="\\"),
+                    func.lower(User.username).like(pattern, escape="\\"),
+                    func.lower(func.coalesce(Review.content, "")).like(
+                        pattern, escape="\\"
+                    ),
                 )
             )
 
@@ -214,11 +220,11 @@ class CommunityService:
             )
         )
         if query:
-            pattern = f"%{query.lower()}%"
+            pattern = _like_pattern(query)
             base = base.where(
                 or_(
-                    func.lower(Book.title).like(pattern),
-                    func.lower(User.username).like(pattern),
+                    func.lower(Book.title).like(pattern, escape="\\"),
+                    func.lower(User.username).like(pattern, escape="\\"),
                 )
             )
 
@@ -461,6 +467,16 @@ def _to_reader_item(user: User) -> CommunityReaderItem:
             else None
         ),
     )
+
+
+def _like_pattern(query: str) -> str:
+    escaped = (
+        query.lower()
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
+    return f"%{escaped}%"
 
 
 def _extract_open_library_id(api_id: str | None) -> str | None:

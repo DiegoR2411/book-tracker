@@ -1,51 +1,54 @@
 # Book Tracker
 
-Book Tracker is a full-stack web application built with **FastAPI**, **PostgreSQL**, and **React + TypeScript** that lets readers organize their personal library, track reading progress and re-reads, write spoiler-aware reviews, customize reader profiles, and discover new books.
+Book Tracker is a full-stack web application built with **FastAPI**, **PostgreSQL**, and **React + TypeScript** that lets readers organize their personal library, track reading progress and re-reads, organize books into custom shelves, keep private reading notes and quotes, explore community ratings and reviews, import from Goodreads, and discover new books by title, author, or genre.
 
 ## Features
 
-### Reading & Library Management
-- **Multi-provider catalog search & enrichment**: Search books through the free Open Library API, read full synopses before adding, and automatically fill missing metadata (authors, synopsis, covers, page counts, ISBN, publication year) with Google Books and Wikipedia (`es`/`en`) fallbacks.
-- **Personal library & reading statuses**: Add books with an initial status (`want_to_read`, `reading`, `finished`, `on_hold`, `dropped`), filter by status or re-reads, search within your collection, and sort by recent, title, author, progress, rating, or publication year.
-- **Progress, page counts & dates**: Track current page and completion percentage (100% automatically on finished books), update pages inline directly on reading cards, require/set edition `total_pages` for accurate pages-read tracking, and manage start/finish dates with validation.
-- **Re-reading workflow**: Start new re-read cycles on finished books (`POST /library/{entry_id}/reread`) without losing history, track cycle counts, and view active/past re-reads in a dedicated **Re-reading** tab.
-- **Large-library UX**: Workspace tabs (**My library**, **Re-reading**, **Discover**), **Grid / Compact List** view toggle (persisted in `localStorage`), pagination, and one-click **CSV export**.
+### Explore & Community
+- **Standalone Explore / Community main page**: Browse global top-rated books, most shelved books, recent public reviews, and active public readers (`GET /community`).
+- **Interactive community browser**: Click any community stat card (*Public readers*, *Catalog books*, *Reviews*, *Reading now*) to filter and paginate through all public entries (`GET /community/browse`).
+- **Genre & catalog search**: Search Open Library by title, author, ISBN, or clickable genre chips (with Spanish/English subject normalization), read full synopses before adding, and enrich missing metadata via Google Books and Wikipedia (`es`/`en`) fallbacks.
+- **Reader profiles & mixed recommendations**: Editable profile (`display_name`, `bio`, `favorite_genre`, annual goal, privacy toggle), public reader profiles (`GET /users/{username}`), and personalized mixed recommendations (`GET /recommendations`).
 
-### Social, Profiles & Discovery
-- **Reviews & ratings**: 1–5 star ratings and owner-managed reviews with spoiler protection (`contains_spoilers`).
-- **Reader profiles & reading stats**: Editable profile (`display_name`, `bio`, `favorite_genre`, annual reading goal, privacy toggle), reading statistics dashboard, and visitable public reader profiles (`GET /users/{username}`).
-- **Mixed recommendations**: Personalized recommendations (`GET /recommendations`) blending authors from your library/ratings with `"For you"` discovery picks.
+### Personal Library & Reading Experience
+- **Personal reading dashboard (`Inicio` / `Home`)**: Spotlight for currently reading books and active re-reads with inline page updates, annual goal progress, quick stats, *Up next* shelf, and recommendation teaser.
+- **Server-side pagination, search & sorting (`GET /library/page`)**: Fast SQL-backed filtering by status, re-reads, custom shelf, and title/author search; sorting by recent, title, author, progress, rating, or year; **Grid / Compact List** view toggle.
+- **Custom shelves / tags**: Create color-coded shelves (`GET/POST/PATCH/DELETE /shelves`), assign multiple shelves per book (`PUT /library/{entry_id}/shelves`), and filter your library by shelf.
+- **Private reading notes & quotes**: Save, edit, and delete private notes or serif-styled quotes with optional page numbers on any book (`/library/{entry_id}/notes`).
+- **Re-reading & progress tracking**: 100% automatic completion on finished books, inline quick-page updates, required edition page counts before recording progress, manual reading dates, and full re-read cycle history (`POST /library/{entry_id}/reread`).
+- **Goodreads & BookTracker CSV import / export**: Bulk-import Goodreads (`goodreads_library_export.csv`) or BookTracker CSV backups (`POST /library/import`) including statuses, re-reads, ratings, reviews, private notes, and custom shelves, plus one-click formula-safe CSV export.
 
 ### Security, i18n & Operations
-- **Authentication & account security**: JWT login, direct `bcrypt` password hashing, password change endpoint (`POST /users/me/password`), and sign-out confirmation dialog.
-- **Bilingual UI & themes**: Instant **Spanish / English** (`ES` / `EN`) language toggle and **Light / Dark** editorial themes persisted in `localStorage`.
-- **Production hardening & CI**: Non-root multi-stage Docker images (`dev` and `prod` targets with unprivileged NGINX), production config validation, security headers, sliding-window rate limiting, and GitHub Actions CI.
+- **Production authentication**: Short-lived JWT access tokens + rotating SHA-256-hashed 30-day refresh tokens (`POST /auth/refresh`) with replay-theft detection, server-side logout revocation (`POST /auth/logout`), password change (`POST /users/me/password`), and single-use expiring password reset tokens with optional SMTP delivery (`POST /auth/forgot-password`, `POST /auth/reset-password`).
+- **Security hardening**: Strict Pydantic schemas (`extra="forbid"`), username format validation, LIKE wildcard escaping, security headers, sliding-window rate limiting, non-root multi-stage Docker images, and production config validation (`APP_ENV=production`).
+- **Bilingual UI & themes**: Instant **Spanish / English** (`ES` / `EN`) toggle and **Light / Dark** editorial themes persisted in `localStorage`.
 
 ## Technologies
 
-- **Backend**: Python 3.14, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, Alembic, Uvicorn, bcrypt, PyJWT
+- **Backend**: Python 3.14, FastAPI, PostgreSQL 17, SQLAlchemy, Pydantic, Alembic, Uvicorn, bcrypt, PyJWT
 - **Frontend**: React, TypeScript, Vite, Bootstrap 5, Vitest, React Testing Library, Oxlint
 - **Infrastructure & CI**: Docker, Docker Compose, NGINX (`nginx-unprivileged`), GitHub Actions
 
 ## Roadmap
 
-- [x] User creation, validation & `bcrypt` password hashing
-- [x] JWT authentication & password change
-- [x] Editable user profiles, reading stats, annual goals & public profiles
-- [x] Open Library book search & pre-add synopsis previews
+- [x] User accounts, validation, `bcrypt` hashing & JWT authentication
+- [x] Rotating refresh tokens, logout revocation & password reset flow (with SMTP support)
+- [x] Editable user profiles, reading stats, annual goals & public reader profiles
+- [x] Standalone Explore / Community page with global ratings, public reviews & interactive browser
+- [x] Open Library search by title/author/ISBN/genre & pre-add synopsis previews
 - [x] Multi-provider metadata enrichment (Open Library, Google Books, Wikipedia)
-- [x] Personal library with status filtering, sorting, compact list view & pagination
-- [x] Reading progress, inline page updates, total-pages validation & reading dates
-- [x] Re-reading tracking & dedicated Re-reading workspace tab
-- [x] Book details & spoiler-aware reviews
-- [x] Personalized mixed recommendations
-- [x] Spanish / English i18n, Light / Dark themes & CSV export
-- [x] Automated backend unit/integration tests, frontend test suite & GitHub Actions CI
+- [x] Personal Home dashboard, server-side library pagination, search, sorting & Grid/Compact list views
+- [x] Custom color-coded shelves/tags & private reading notes and quotes
+- [x] Reading progress, inline quick-page updates, total-pages validation, dates & re-reading cycles
+- [x] Spoiler-aware book reviews & personalized mixed recommendations
+- [x] Goodreads & BookTracker CSV import and formula-safe CSV export
+- [x] Spanish / English i18n, Light / Dark editorial themes & sign-out confirmation
+- [x] Automated backend unit/PostgreSQL integration tests, frontend Vitest suite & GitHub Actions CI
 - [x] Production Docker stack, rate limiting, security headers & deployment guide
 
 ## Project Status
 
-**v1 feature-complete** — ready for portfolio showcase, local use, and self-hosted or managed deployment.
+**v2 feature-complete & production-hardened** — ready for live deployment and portfolio showcase.
 
 ## Project Structure
 
@@ -56,7 +59,7 @@ frontend/           React, TypeScript, Vite, i18n, Vitest suite, and production 
 docs/               Deployment and operational guides
 compose.yaml        Development and integration-test Docker Compose services
 compose.prod.yaml   Production-style Docker Compose stack (non-root images, NGINX reverse proxy)
-.env.example        Template for local environment variables
+.env.example        Template for local and production environment variables
 .env                Local configuration (not committed)
 ```
 
@@ -76,13 +79,14 @@ From the repository root, run:
 docker compose up --build
 ```
 
-- **Frontend (React + Vite)**: `http://localhost:5173` (proxies API requests to FastAPI to avoid CORS issues in development)
+- **Frontend (React + Vite)**: `http://localhost:5173` (proxies `/api` requests to FastAPI)
 - **Backend API (FastAPI)**: `http://localhost:8000`
 - **Interactive API Docs (Swagger UI)**: `http://localhost:8000/docs`
 - **PostgreSQL (host access)**: `localhost:5433` (override `DB_PUBLISH_PORT` in `.env` if needed; containers connect internally on port `5432`)
 
 Useful commands:
 - Run in the background: `docker compose up --build -d`
+- Apply new migrations to an already-running stack: `docker compose run --rm migrate`
 - Follow API logs: `docker compose logs -f api`
 - Stop services (data persists in the Docker volume): `docker compose down`
 
@@ -94,40 +98,46 @@ Build and run the multi-stage `prod` targets (unprivileged NGINX serving the bui
 docker compose -f compose.prod.yaml up --build -d
 ```
 
-The production-style app is available at `http://localhost:8080` (override `APP_PORT` in `.env` if needed). When `APP_ENV=production`, FastAPI enforces a strong `SECRET_KEY` (32+ characters) and non-default `DB_PASSWORD`, adds security headers, and rate-limits authentication, signup, password changes, search, recommendations, and metadata enrichment.
-
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step guide to deploying with HTTPS on a VPS or managed PaaS.
+The production-style app is available at `http://localhost:8080` (override `APP_PORT` in `.env` if needed). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step guide to deploying with HTTPS on a VPS or managed PaaS.
 
 ## API Overview
 
 Authenticate by creating a user with `POST /users`, signing in with `POST /auth/login`, and sending the returned JWT as `Authorization: Bearer <token>` (or clicking **Authorize** in `/docs`).
 
-### Health & Users
+### Health, Auth & Users
 - `GET /health` — API and PostgreSQL readiness check.
 - `POST /users` — Register a new user (`201 Created`).
-- `POST /auth/login` — Sign in and receive a JWT access token.
+- `POST /auth/login` — Sign in and receive `access_token` + rotating `refresh_token`.
+- `POST /auth/refresh` — Rotate refresh token and issue a fresh token pair.
+- `POST /auth/logout` — Revoke a refresh token (`204 No Content`).
+- `POST /auth/forgot-password` / `POST /auth/reset-password` — Non-enumerating password reset flow.
 - `GET /users/me` / `PATCH /users/me` — Read or update your profile, annual goal, favorite genre, and privacy settings.
-- `POST /users/me/password` — Change your account password (`204 No Content`).
+- `POST /users/me/password` — Change your account password and revoke existing refresh tokens (`204 No Content`).
 - `GET /users/{username}` — View a public reader profile, reading stats, shelves, and recent reviews.
 
-### Catalog, Enrichment & Recommendations
-- `GET /books/search?q=the+hobbit` — Search books via Open Library (with local catalog reuse).
-- `GET /books/{open_library_id}` — Preview work details, synopsis, subjects, and Book Tracker reviews before adding (with Google Books and Wikipedia fallbacks).
-- `GET /recommendations` — Personalized book recommendations (supports optional `limit`).
+### Community, Catalog & Recommendations
+- `GET /community` — Global stats, top-rated books, most shelved books, recent public reviews, and active public readers.
+- `GET /community/browse?section=books|readers|reviews|reading` — Searchable, paginated community directory.
+- `GET /books/search?q=...&genre=...` — Search Open Library by keyword, author, ISBN, and/or genre.
+- `GET /books/{open_library_id}` — Preview work details, synopsis, subjects, and Book Tracker reviews before adding.
+- `GET /recommendations` — Personalized mixed book recommendations (supports optional `limit`).
 
-### Personal Library & Reviews
-- `POST /library` — Add an Open Library book (`{"open_library_id": "OL27482W", "status": "want_to_read", "total_pages": 310}`). Adding as `reading` sets today's start date; adding as `finished` sets today's finish date and 100% progress.
-- `GET /library` — List the signed-in user's books (supports optional `status`, `re_read`, `limit`, and `offset`).
-- `GET /library/{entry_id}` — Book details, authors, reading data, and reviews.
+### Personal Library, Shelves, Notes & Reviews
+- `POST /library` — Add an Open Library book with optional initial `status` and `total_pages`.
+- `POST /library/import` — Bulk-import a Goodreads or BookTracker CSV file (books, shelves, reviews, private notes).
+- `GET /library/page` — Paginated library entries with SQL filtering (`status`, `re_read`, `shelf_id`, `q`), sorting (`sort`), library-wide `counts`, and `owned_open_library_ids`.
+- `GET /library` — List library entries (supports `status`, `re_read`, `shelf_id`, `q`, `sort`, `limit`, `offset`).
+- `GET /library/{entry_id}` — Book details, authors, shelves, reading data, private notes, and catalog reviews.
 - `PATCH /library/{entry_id}` — Update reading status (`want_to_read`, `reading`, `finished`, `on_hold`, `dropped`).
-- `PATCH /library/{entry_id}/progress` — Update `current_page` (and optional `total_pages`). Automatically starts reading if pending, on hold, or dropped.
-- `PATCH /library/{entry_id}/dates` — Manually adjust `start_date` and `finish_date` with status and future-date validation.
-- `POST /library/{entry_id}/reread` — Start a new re-read cycle on a finished book (increments `re_read_count`, resets page to `0`, and moves status to `reading`).
-- `POST /library/{entry_id}/enrich` — Fill missing metadata on an existing library entry using Open Library, Google Books, and Wikipedia.
-- `DELETE /library/{entry_id}` — Remove a book from your library without deleting the shared catalog record.
-- `GET /books/{book_id}/reviews` — List catalog reviews (supports optional `limit` and `offset`).
-- `POST /books/{book_id}/reviews` — Create a review (rating 1–5, comment, or both, plus optional `contains_spoilers`).
-- `PUT /books/{book_id}/reviews/{review_id}` / `DELETE /books/{book_id}/reviews/{review_id}` — Edit or delete your own review.
+- `PATCH /library/{entry_id}/progress` — Update `current_page` (and optional `total_pages`).
+- `PATCH /library/{entry_id}/dates` — Manually adjust `start_date` and `finish_date`.
+- `POST /library/{entry_id}/reread` — Start a new re-read cycle on a finished book.
+- `POST /library/{entry_id}/enrich` — Fill missing metadata via Open Library, Google Books, and Wikipedia.
+- `PUT /library/{entry_id}/shelves` — Assign custom shelves to a library entry.
+- `DELETE /library/{entry_id}` — Remove a book from your library.
+- `GET/POST/PATCH/DELETE /shelves` — Manage custom color-coded shelves.
+- `GET/POST/PATCH/DELETE /library/{entry_id}/notes` — Manage private reading notes and quotes.
+- `GET/POST/PUT/DELETE /books/{book_id}/reviews` — List and manage spoiler-aware book reviews.
 
 ## Running Tests & Quality Checks
 
@@ -141,7 +151,7 @@ DB_USER=test DB_PASSWORD=test DB_HOST=localhost DB_PORT=5432 DB_NAME=test \
 
 ### Backend PostgreSQL Integration Tests
 
-Uses an isolated Compose project and temporary database to apply Alembic migrations and verify constraints and end-to-end library/review behavior:
+Uses an isolated Compose project and temporary database to apply all Alembic migrations and verify PostgreSQL constraints and end-to-end library/review behavior:
 
 ```bash
 docker compose -p book-tracker-integration --profile integration up \
